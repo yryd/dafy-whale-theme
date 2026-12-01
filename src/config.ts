@@ -30,6 +30,68 @@ export type FishAsset = 'fish_idle.png' | 'fish_happy.png'
 export type AssetName = WatermarkAsset | FishAsset
 
 /** 全部可调字段。 */
+/**
+ * 色系预设。
+ *
+ * `whale`：基准色表 + 按主色做色相旋转（可以换任意主色）。
+ * `sand` ：Solarized 基调，整表直出 —— 它是「暖米底 + 冷灰字 + 冷蓝强调」，
+ *          一套配色里两个色相方向，色相旋转做不到。
+ */
+export type ColorScheme = 'whale' | 'sand' | 'lemon' | 'navy' | 'custom'
+
+export const COLOR_SCHEMES: readonly ColorScheme[] = ['whale', 'sand', 'lemon', 'navy', 'custom']
+
+export const COLOR_SCHEME_LABELS: Readonly<Record<ColorScheme, string>> = {
+  whale: '海洋（冷蓝，主色可调）',
+  sand: '沙滩（Solarized 风格）',
+  lemon: '柠檬（亮黄，主色可调）',
+  navy: '夜间模式（深海军蓝）',
+  custom: '自定义（逐格调 13 色）',
+}
+
+/**
+ * 可在面板里逐格调整的 13 个 token（顺序即面板顺序，分组即视觉分组）。
+ * 每一格都有浅色/深色两个值。
+ */
+export const TOKEN_GROUPS: ReadonlyArray<{ title: string; tokens: ReadonlyArray<{ name: string; label: string }> }> = [
+  {
+    title: '底色',
+    tokens: [
+      { name: '--dsw-alias-bg-base', label: '页面底' },
+      { name: '--dsw-alias-bg-layer-1', label: '抬起表面' },
+      { name: '--dsw-alias-bg-layer-2', label: '深层表面' },
+      { name: '--dsw-alias-bg-overlay', label: '浮层' },
+    ],
+  },
+  {
+    title: '面板',
+    tokens: [{ name: '--dsw-specific-sidebar-fill', label: '侧栏 / 右栏 / 底栏' }],
+  },
+  {
+    title: '边框',
+    tokens: [
+      { name: '--dsw-alias-border-l1', label: '弱边框' },
+      { name: '--dsw-alias-border-l2', label: '强边框' },
+    ],
+  },
+  {
+    title: '文字',
+    tokens: [
+      { name: '--dsw-alias-label-primary', label: '正文' },
+      { name: '--dsw-alias-label-secondary', label: '次级文字' },
+    ],
+  },
+  {
+    title: '强调与状态',
+    tokens: [
+      { name: '--dsw-alias-brand-primary', label: '强调色' },
+      { name: '--dsw-alias-state-error-primary', label: '错误' },
+      { name: '--dsw-alias-state-success-primary', label: '成功' },
+      { name: '--dsw-alias-state-warn-primary', label: '警告' },
+    ],
+  },
+]
+
 export interface WhaleConfig {
   // ---- 第 1 组：品牌区 ----
   /** 显示鲸鱼图标（品牌标记）。 */
@@ -44,7 +106,11 @@ export interface WhaleConfig {
   brandBadgeVisible: boolean
 
   // ---- 第 2 组：配色 ----
-  /** 亮色模式主色：改它 → 派生整套色阶。 */
+  /** 色系预设。 */
+  colorScheme: ColorScheme
+  /** 自定义色板：{ token: { light, dark } }，只对「自定义」色系生效。 */
+  customTokens: Record<string, TokenModes>
+  /** 亮色模式主色：改它 → 派生整套色阶（仅 whale 色系生效）。 */
   primaryLight: string
   /** 暗色模式主色。 */
   primaryDark: string
@@ -134,6 +200,8 @@ export const DEFAULTS: WhaleConfig = {
   brandBadgeVisible: false,
 
   // 配色
+  colorScheme: 'whale' as ColorScheme,
+  customTokens: {} as Record<string, TokenModes>,
   primaryLight: '#3B62F6',
   primaryDark: '#6C8CFF',
 
@@ -266,6 +334,14 @@ export function normalizeConfig(raw: unknown): WhaleConfig {
     brandText: asString(input.brandText, DEFAULTS.brandText),
     brandBadgeVisible: asBool(input.brandBadgeVisible, DEFAULTS.brandBadgeVisible),
 
+    colorScheme:
+      input.colorScheme === 'sand' ||
+      input.colorScheme === 'lemon' ||
+      input.colorScheme === 'navy' ||
+      input.colorScheme === 'custom'
+        ? input.colorScheme
+        : 'whale',
+    customTokens: normalizeCustomTokens(input.customTokens),
     primaryLight: asColor(input.primaryLight, DEFAULTS.primaryLight),
     primaryDark: asColor(input.primaryDark, DEFAULTS.primaryDark),
 
@@ -341,6 +417,74 @@ export const BASE_TOKENS: Readonly<Record<string, TokenModes>> = {
   '--dsw-alias-state-warn-primary': { light: '#B97A1E', dark: '#E8B45A' },
 }
 
+/**
+ * 柠檬色系：海洋基准表整体转到亮黄后的固化版本（色相 47°）。
+ * 固化成表是为了让它成为一个可选预设，而不是"把主色改成绿色"的副作用。
+ * 主色可调：选中后改主色会在这个表的基础上继续旋转。
+ */
+export const LEMON_TOKENS: Readonly<Record<string, TokenModes>> = {
+  '--dsw-alias-brand-primary': { light: '#859900', dark: '#A3B81F' },
+  '--dsw-alias-bg-base': { light: '#FCF8E9', dark: '#27280A' },
+  '--dsw-alias-bg-layer-1': { light: '#FEFCF3', dark: '#38380F' },
+  '--dsw-alias-bg-layer-2': { light: '#F9F4E0', dark: '#30300B' },
+  '--dsw-alias-bg-overlay': { light: '#FFFFFF', dark: '#3F3F13' },
+  '--dsw-alias-border-l1': { light: '#F2EBC6', dark: '#52501D' },
+  '--dsw-alias-border-l2': { light: '#E8DD9F', dark: '#78742B' },
+  '--dsw-alias-label-primary': { light: '#5C5A0E', dark: '#FFFCDC' },
+  '--dsw-alias-label-secondary': { light: '#8F8645', dark: '#DCD68F' },
+  '--dsw-specific-sidebar-fill': { light: '#F8F4DC', dark: '#2F300C' },
+  '--dsw-alias-state-error-primary': { light: '#D6456D', dark: '#FF7A93' },
+  '--dsw-alias-state-success-primary': { light: '#1F9D72', dark: '#4BC49B' },
+  '--dsw-alias-state-warn-primary': { light: '#B97A1E', dark: '#E8B45A' },
+}
+
+/**
+ * 夜空色系：以深海军蓝 #1B2360 为底的深色方案，浅色模式配一套同色相的淡紫。
+ *
+ * 底色取自 Kimi「Symphony」海报，hue 233°（蓝偏靛）—— 比默认深色模式
+ * (#0A1428, hue 217°) 更紫、更亮一档，所以正文对比度反而更宽松：
+ * 正文 #E8ECFF 对底 12.28，次级 #A9B4DE 7.05，强调 #7C93FF 5.13。
+ */
+export const NAVY_TOKENS: Readonly<Record<string, TokenModes>> = {
+  '--dsw-alias-brand-primary': { light: '#3B5BDB', dark: '#7C93FF' },
+  '--dsw-alias-bg-base': { light: '#EEF1FC', dark: '#1B2360' },
+  '--dsw-alias-bg-layer-1': { light: '#F8FAFF', dark: '#232C70' },
+  '--dsw-alias-bg-layer-2': { light: '#E3E8F8', dark: '#2A3480' },
+  '--dsw-alias-bg-overlay': { light: '#FFFFFF', dark: '#30398C' },
+  '--dsw-alias-border-l1': { light: '#CFD7F2', dark: '#3A4792' },
+  '--dsw-alias-border-l2': { light: '#B3BFE8', dark: '#4E5CB0' },
+  '--dsw-alias-label-primary': { light: '#1B2360', dark: '#E8ECFF' },
+  '--dsw-alias-label-secondary': { light: '#5A6499', dark: '#A9B4DE' },
+  '--dsw-specific-sidebar-fill': { light: '#E4E9FA', dark: '#171E52' },
+  '--dsw-alias-state-error-primary': { light: '#D6456D', dark: '#FF7A93' },
+  '--dsw-alias-state-success-primary': { light: '#1F9D72', dark: '#4BC49B' },
+  '--dsw-alias-state-warn-primary': { light: '#B97A1E', dark: '#E8B45A' },
+}
+
+/**
+ * 暖砂色系（照 Solarized 的基调手调）。
+ *
+ * Solarized 的签名是「暖米底 + 冷灰字 + 冷蓝强调」—— 一套配色里有两个色相方向，
+ * 所以这张表**不参与色相旋转**，选中即整表直出。
+ * 正文取 base01 #586E75（对 base3 的对比度 4.99，过 WCAG AA）；
+ * Solarized 原定的 base00 #657B83 只有 4.13，正文用它会偏灰。
+ */
+export const SAND_TOKENS: Readonly<Record<string, TokenModes>> = {
+  '--dsw-alias-brand-primary': { light: '#268BD2', dark: '#4FA6E8' },
+  '--dsw-alias-bg-base': { light: '#FDF6E3', dark: '#002B36' },
+  '--dsw-alias-bg-layer-1': { light: '#FFFAEE', dark: '#073642' },
+  '--dsw-alias-bg-layer-2': { light: '#F2EBD8', dark: '#0A3F4D' },
+  '--dsw-alias-bg-overlay': { light: '#FFFDF6', dark: '#0E4550' },
+  '--dsw-alias-border-l1': { light: '#E8DFC7', dark: '#15414E' },
+  '--dsw-alias-border-l2': { light: '#D5C9A9', dark: '#20505E' },
+  '--dsw-alias-label-primary': { light: '#586E75', dark: '#93A1A1' },
+  '--dsw-alias-label-secondary': { light: '#7B9195', dark: '#7F9497' },
+  '--dsw-specific-sidebar-fill': { light: '#F7F0DC', dark: '#03252E' },
+  '--dsw-alias-state-error-primary': { light: '#DC322F', dark: '#F07171' },
+  '--dsw-alias-state-success-primary': { light: '#859900', dark: '#9DB23A' },
+  '--dsw-alias-state-warn-primary': { light: '#B58900', dark: '#D9A62E' },
+}
+
 /** 不参与色相平移的 token（语义状态色）。 */
 const HUE_LOCKED = new Set([
   '--dsw-alias-state-error-primary',
@@ -409,7 +553,48 @@ export function shiftHue(hex: string, delta: number): string {
  * @param primaryDark  暗色模式主色（`#RRGGBB`）
  * @returns 13 个 token 的亮/暗取值（其中 3 个状态色为固定原值）
  */
-export function deriveTokens(primaryLight: string, primaryDark: string): TokenOverrides {
+const TOKEN_NAMES = new Set(TOKEN_GROUPS.flatMap((group) => group.tokens.map((token) => token.name)))
+
+/** 自定义色板：丢弃未知 token 与非法颜色，避免配置被手改坏后整屏失色。 */
+export function normalizeCustomTokens(raw: unknown): Record<string, TokenModes> {
+  const out: Record<string, TokenModes> = {}
+  if (typeof raw !== 'object' || raw === null) return out
+  for (const [name, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!TOKEN_NAMES.has(name)) continue
+    if (typeof value !== 'object' || value === null) continue
+    const entry = value as Record<string, unknown>
+    const light = typeof entry.light === 'string' && isHexColor(entry.light) ? entry.light.toUpperCase() : undefined
+    const dark = typeof entry.dark === 'string' && isHexColor(entry.dark) ? entry.dark.toUpperCase() : undefined
+    if (light === undefined && dark === undefined) continue
+    out[name] = { light: light ?? BASE_TOKENS[name]?.light ?? '#000000', dark: dark ?? BASE_TOKENS[name]?.dark ?? '#000000' }
+  }
+  return out
+}
+
+export function deriveTokens(
+  primaryLight: string,
+  primaryDark: string,
+  scheme: ColorScheme = 'whale',
+  customTokens: Record<string, TokenModes> = {},
+): TokenOverrides {
+  // 预设色系：整表直出（暖底 + 冷字的本意就在表里，不能被色相旋转抹平）
+  if (scheme === 'sand' || scheme === 'lemon' || scheme === 'navy') {
+    const table =
+      scheme === 'sand' ? SAND_TOKENS : scheme === 'lemon' ? LEMON_TOKENS : NAVY_TOKENS
+    const preset: TokenOverrides = {}
+    for (const [name, modes] of Object.entries(table)) preset[name] = { ...modes }
+    return preset
+  }
+  // 自定义：以基准表为底，用户填过的格子覆盖上去（没填的沿用基准值）。
+  if (scheme === 'custom') {
+    const merged: TokenOverrides = {}
+    for (const [name, modes] of Object.entries(BASE_TOKENS)) merged[name] = { ...modes }
+    for (const [name, modes] of Object.entries(customTokens)) {
+      merged[name] = { light: modes.light, dark: modes.dark }
+    }
+    return merged
+  }
+
   const light = isHexColor(primaryLight) ? primaryLight : DEFAULTS.primaryLight
   const dark = isHexColor(primaryDark) ? primaryDark : DEFAULTS.primaryDark
 

@@ -252,10 +252,10 @@ test('设置面板组件可以渲染成树', async () => {
   assert.equal(nav.type, 'nav')
   assert.equal(nav.props.className, 'dafy-tabs')
   assert.equal(childrenOf(nav).length, 4, '应有 4 个分页标签')
-  // 其余是 8 个分组卡片（品牌区 / 配色 / 背景与氛围 / 鱼群 / 每日鱼语 / 界面 /
-  // 主对话玻璃 / 重置）；分页只负责隐藏，分组仍全部在树里。
+  // 其余是 9 个分组卡片（品牌区 / 配色 / 自定义色板 / 背景与氛围 / 鱼群 /
+  // 每日鱼语 / 界面 / 主对话玻璃 / 重置）；分页只负责隐藏，分组仍全部在树里。
   const groups = children.filter((child) => expand(child)?.props?.className === 'dafy-group')
-  assert.equal(groups.length, 8)
+  assert.equal(groups.length, 9)
 })
 
 test('外部 require 未知模块会抛出（保证没有偷偷引入依赖）', async () => {
@@ -360,10 +360,10 @@ function controlFor(tree, labelText) {
 
 /** 渲染面板并返回 { tree, writes, rerender }（rerender 复用同一 bundle 实例）。 */
 async function renderPanel() {
-  const { registrations, writes } = await applyWithStubs()
+  const { registrations, writes, tokenCalls } = await applyWithStubs()
   const section = registrations.find((entry) => entry.options.name === 'settings.section')
   const rerender = () => expand(section.component({}))
-  return { tree: rerender(), writes, rerender }
+  return { tree: rerender(), writes, rerender, tokenCalls }
 }
 
 test('面板：切换「显示鱼群」会写入 schoolEnabled', async () => {
@@ -395,6 +395,21 @@ test('面板：输入越界值会被 clamp 后再写入', async () => {
   slider.props.onChange({ target: { value: '999' } })
   const write = writes.find((entry) => entry.field === 'fishCount')
   assert.equal(write.value, 12, '应被 clamp 到最大值')
+})
+
+test('面板：切换色系会重新推送主题 token（否则切不回海洋）', async () => {
+  const { tree, tokenCalls } = await renderPanel()
+  const before = tokenCalls.length
+  const select = controlFor(tree, '色系')
+  assert.equal(select.type, 'select')
+
+  select.props.onChange({ target: { value: 'sand' } })
+  // token 推送有 200ms 去抖（首次是立即的，之后走定时器）
+  await new Promise((resolve) => setTimeout(resolve, 260))
+
+  assert.ok(tokenCalls.length > before, '切换色系后应推送 token')
+  const last = tokenCalls[tokenCalls.length - 1]
+  assert.equal(last.tokens['--dsw-alias-bg-base'].light, '#FDF6E3', '应换成沙滩的底色')
 })
 
 test('面板：改主色会写入 primaryLight', async () => {

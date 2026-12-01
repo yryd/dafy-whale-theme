@@ -12,7 +12,10 @@ import {
   BASE_TOKENS,
   DEFAULTS,
   DEFAULT_DOCK_LINES,
+  LEMON_TOKENS,
+  NAVY_TOKENS,
   RANGES,
+  SAND_TOKENS,
   bubbleSpecs,
   buildFish,
   deriveTokens,
@@ -29,6 +32,7 @@ test('DEFAULTS 逐字段等于改造前的现状', () => {
   assert.equal(DEFAULTS.brandIconSize, 23)
   assert.equal(DEFAULTS.brandText, '蓝色大肥鱼')
   assert.equal(DEFAULTS.brandBadgeVisible, false)
+  assert.equal(DEFAULTS.colorScheme, 'whale')
   assert.equal(DEFAULTS.primaryLight, '#3B62F6')
   assert.equal(DEFAULTS.primaryDark, '#6C8CFF')
   assert.equal(DEFAULTS.watermarkOpacity, 0.1)
@@ -99,6 +103,38 @@ test('deriveTokens: 默认主色精确还原基准 token（1:1 复现的关键�
     assert.equal(tokens[name].dark, modes.dark, `${name} dark 应精确还原`)
   }
   assert.equal(Object.keys(tokens).length, Object.keys(BASE_TOKENS).length)
+})
+
+test('deriveTokens: 柠檬色系整表直出，主色不影响它', () => {
+  const a = deriveTokens('#FF0000', '#00FF00', 'lemon')
+  const b = deriveTokens(DEFAULTS.primaryLight, DEFAULTS.primaryDark, 'lemon')
+  for (const [name, modes] of Object.entries(LEMON_TOKENS)) {
+    assert.equal(a[name].light, modes.light, `${name} light 应等于预设值`)
+    assert.deepEqual(a[name], b[name], `${name} 不应随主色变化`)
+  }
+  assert.equal(a['--dsw-alias-brand-primary'].light, '#859900')
+})
+
+test('deriveTokens: 夜空色系整表直出，深色底是深海军蓝', () => {
+  const a = deriveTokens('#FF0000', '#00FF00', 'navy')
+  for (const [name, modes] of Object.entries(NAVY_TOKENS)) {
+    assert.deepEqual(a[name], modes, `${name} 应等于预设值`)
+  }
+  assert.equal(a['--dsw-alias-bg-base'].dark, '#1B2360')
+  assert.equal(a['--dsw-alias-label-primary'].dark, '#E8ECFF')
+})
+
+test('deriveTokens: 暖砂色系整表直出，主色不影响它', () => {
+  const a = deriveTokens('#FF0000', '#00FF00', 'sand')
+  const b = deriveTokens(DEFAULTS.primaryLight, DEFAULTS.primaryDark, 'sand')
+  for (const [name, modes] of Object.entries(SAND_TOKENS)) {
+    assert.equal(a[name].light, modes.light, `${name} light 应等于预设值`)
+    assert.equal(a[name].dark, modes.dark, `${name} dark 应等于预设值`)
+    assert.deepEqual(a[name], b[name], `${name} 不应随主色变化`)
+  }
+  // 暖底 + 冷字：底色是暖色相，正文是冷灰，这正是色相旋转做不到的部分
+  assert.ok(hexToHsl(a['--dsw-alias-bg-base'].light).h < 60, '底色应是暖色相')
+  assert.ok(hexToHsl(a['--dsw-alias-label-primary'].light).h > 150, '正文应是冷色相')
 })
 
 test('deriveTokens: 状态色不随主色变化', () => {

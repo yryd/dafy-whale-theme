@@ -13,7 +13,11 @@
 import * as React from 'react'
 import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
 import {
+  BASE_TOKENS,
+  COLOR_SCHEMES,
+  COLOR_SCHEME_LABELS,
   DEFAULTS,
+  TOKEN_GROUPS,
   RANGES,
   ENTRY_ID,
   bubbleSpecs,
@@ -22,6 +26,7 @@ import {
   isHexColor,
   normalizeConfig,
   toCssVars,
+  type ColorScheme,
   type FishAsset,
   type WatermarkAsset,
   type WhaleConfig,
@@ -190,8 +195,11 @@ function setField<K extends keyof WhaleConfig>(field: K, value: WhaleConfig[K], 
   writeField(field, next[field])
 
   // 离散控件（开关、输入框、下拉）：立刻生效并广播，零延迟。
+  // ⚠️ 这里必须走 applyTheme 而不是 applyCssVars —— 后者只写 --dafy-* 变量，
+  // 不推送主题 token。色系（colorScheme）和自定义色板改的都是 token，漏掉这一步
+  // 就会出现"下拉选了没反应 / 切不回海洋"的现象。
   if (!live) {
-    applyCssVars(next)
+    applyTheme(next)
     publish(next)
     return
   }
@@ -294,7 +302,7 @@ function applyTheme(cfg: WhaleConfig): void {
 
   const pushTokens = (): void => {
     if (clientCtx === undefined) return
-    clientCtx.theme.overrideTokens('dafy', deriveTokens(cfg.primaryLight, cfg.primaryDark))
+    clientCtx.theme.overrideTokens('dafy', deriveTokens(cfg.primaryLight, cfg.primaryDark, cfg.colorScheme))
   }
 
   if (!themeAppliedOnce) {
@@ -534,6 +542,13 @@ html[data-dafy-glass='on'] [data-step-process-body] {
 }
 
 /* ---- 设置行 ---- */
+.dafy-token-group { display: flex; flex-direction: column; gap: 6px; }
+.dafy-token-title {
+  font-size: 12px; font-weight: 600; color: var(--dsw-alias-label-secondary);
+  margin-top: 6px;
+}
+.dafy-token-group:first-child .dafy-token-title { margin-top: 0; }
+
 .dafy-row {
   display: grid; grid-template-columns: 120px minmax(0, 1fr);
   align-items: center; gap: 12px; min-height: 30px;
@@ -1071,13 +1086,73 @@ function MarineSettingsSection(): React.ReactElement {
       </Group>
 
       <Group title="配色" hidden={tab !== 'look'}>
+        <Row label="色系">
+          <select
+            className="dafy-select"
+            value={cfg.colorScheme}
+            onChange={(event) => {
+              const scheme = event.target.value as ColorScheme
+              set('colorScheme', scheme)
+              // 切色系时把主色带回该色系的基准色，否则"海洋"会沿用上一次的绿色主色
+              if (scheme === 'whale') {
+                set('primaryLight', '#3B62F6')
+                set('primaryDark', '#6C8CFF')
+              } else if (scheme === 'lemon') {
+                set('primaryLight', '#859900')
+                set('primaryDark', '#A3B81F')
+              }
+            }}
+          >
+            {COLOR_SCHEMES.map((scheme) => (
+              <option key={scheme} value={scheme}>
+                {COLOR_SCHEME_LABELS[scheme]}
+              </option>
+            ))}
+          </select>
+        </Row>
         <Row label="亮色主色">
           <ColorInput value={cfg.primaryLight} onChange={(v) => set('primaryLight', v)} />
         </Row>
         <Row label="暗色主色">
           <ColorInput value={cfg.primaryDark} onChange={(v) => set('primaryDark', v)} />
         </Row>
-        <p className="dafy-hint">整套色阶由主色自动派生；错误/成功/警告等状态色保持不变。</p>
+        <p className="dafy-hint">
+          {cfg.colorScheme === 'sand'
+            ? '沙滩是整表预设（暖米底 + 冷灰字 + 冷蓝强调），主色不参与派生；要在下面逐格调色请选「自定义」。'
+            : cfg.colorScheme === 'lemon'
+              ? '柠檬是整表预设（亮黄底 + 橄榄字），主色可继续微调色相。'
+            : cfg.colorScheme === 'navy'
+              ? '夜间模式：深色模式下是深海军蓝底，浅色模式下是配套的淡紫版（同一色相）。'
+            : cfg.colorScheme === 'custom'
+              ? '自定义色板：下面每一格都能单独改浅色/深色，改一格立刻生效。'
+              : '整套色阶由主色自动派生；错误/成功/警告等状态色保持不变。'}
+        </p>
+      </Group>
+
+      <Group title="自定义色板" hidden={tab !== 'look' || cfg.colorScheme !== 'custom'}>
+        {TOKEN_GROUPS.map((group) => (
+          <div className="dafy-token-group" key={group.title}>
+            <div className="dafy-token-title">{group.title}</div>
+            {group.tokens.map((token) => {
+              const entry = cfg.customTokens[token.name]
+              const light = entry?.light ?? BASE_TOKENS[token.name]?.light ?? '#FFFFFF'
+              const dark = entry?.dark ?? BASE_TOKENS[token.name]?.dark ?? '#000000'
+              const write = (mode: 'light' | 'dark', value: string): void => {
+                set('customTokens', {
+                  ...cfg.customTokens,
+                  [token.name]: { light, dark, [mode]: value },
+                })
+              }
+              return (
+                <Row key={token.name} label={token.label}>
+                  <ColorInput value={light} onChange={(v) => write('light', v)} />
+                  <ColorInput value={dark} onChange={(v) => write('dark', v)} />
+                </Row>
+              )
+            })}
+          </div>
+        ))}
+        <p className="dafy-hint">左格是浅色模式，右格是深色模式。没改过的格子沿用「海洋」的基准值。</p>
       </Group>
 
       <Group title="背景与氛围" hidden={tab !== 'mood'}>
