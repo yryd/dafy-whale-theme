@@ -205,6 +205,25 @@ const CSS = `
   to { transform: translateX(112vw); }
 }
 @keyframes dafy-pop { from { transform: translateY(8px) scale(.9); opacity: 0; } }
+/* ---- 右栏 / 底部面板底色 ----
+   左侧抽屉用 --dsw-specific-sidebar-fill，右侧栏和底部面板各有一套自己的表面，
+   所以同一屏左边偏蓝、其余偏白。这里把它们都铺成同一个 token，换主色时一起走。
+   钩子全部是 DSH / dsh-better-sidebar 暴露的 data 属性，不是 CSS module 哈希。 */
+[data-sidebar-right-panel][data-sidebar-right-open='true'],
+[data-sidebar-right-panel][data-sidebar-right-open='true'] [data-dockkit-surface],
+[data-sidebar-right-panel][data-sidebar-right-open='true'] [data-sidebar-surface] {
+  background: var(--dsw-specific-sidebar-fill);
+}
+
+/* 底部面板由 dsh-better-sidebar 渲染，position:absolute 贴在视口底部（不在
+   [data-shell-bottom] 里）；窗格 .pane 又用自己的 bg-base 盖住面板，所以两层都铺。
+   前面加 body 是为了压过它自己的类规则（同权重时顺序不保证）。 */
+body [data-dsh-bottom-panel],
+body [data-dsh-bottom-panel] [data-dsh-pane],
+body [data-dsh-bottom-panel] [data-dockkit-surface] {
+  background: var(--dsw-specific-sidebar-fill);
+}
+
 /* ---- 玻璃面 ----
    输入卡 / 回答卡 / 提问气泡三处共用一套观感。
    不用 backdrop-filter：这些面背后是 .frame 的纯色，糊纯色看不出效果，

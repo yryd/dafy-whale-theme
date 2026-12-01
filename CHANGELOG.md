@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.3.1 — 2026-12-01
+
+**右侧栏和底部面板的底色与左侧抽屉统一。**
+
+- 左抽屉本来就用 `--dsw-specific-sidebar-fill`，右栏和底部面板各有自己的表面，
+  同一屏里左蓝右白。现在三处共用同一个 token，换主色时一起走。
+- 右栏只在 `[data-sidebar-right-open='true']` 时上色 —— `[data-rightbar-col]` 这个
+  布局列在收起后仍然存在，铺它会留下一条空的色带。
+- 底部面板由 `dsh-better-sidebar` 渲染（`position:absolute` 贴视口底部，不在
+  `[data-shell-bottom]` 里），面板 `[data-dsh-bottom-panel]` 和窗格 `[data-dsh-pane]`
+  两层都要铺，否则窗格自己的 `bg-base` 会盖住面板底色。
+- 全部用 data 属性选元素，不依赖 CSS module 哈希类名。
+
 ## 2.3.0 — 2026-12-01
 
 **新增「玻璃面」**：输入卡、回答卡、提问气泡统一成同一套半透明卡片观感，可在
