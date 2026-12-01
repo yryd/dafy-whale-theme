@@ -1097,9 +1097,6 @@ function MarineSettingsSection(): React.ReactElement {
               if (scheme === 'whale') {
                 set('primaryLight', '#3B62F6')
                 set('primaryDark', '#6C8CFF')
-              } else if (scheme === 'lemon') {
-                set('primaryLight', '#859900')
-                set('primaryDark', '#A3B81F')
               }
             }}
           >
@@ -1119,12 +1116,12 @@ function MarineSettingsSection(): React.ReactElement {
         <p className="dafy-hint">
           {cfg.colorScheme === 'sand'
             ? '沙滩是整表预设（暖米底 + 冷灰字 + 冷蓝强调），主色不参与派生；要在下面逐格调色请选「自定义」。'
-            : cfg.colorScheme === 'lemon'
-              ? '柠檬是整表预设（亮黄底 + 橄榄字），主色可继续微调色相。'
             : cfg.colorScheme === 'navy'
               ? '黯月：深色模式下是深海军蓝底，浅色模式下是配套的淡紫版（同一色相）。'
             : cfg.colorScheme === 'silver'
               ? '扉页：银灰极简。海报里的中灰留作边框与次级文字，底色明度拉开来保证可读性。'
+            : cfg.colorScheme === 'bamboo'
+              ? '竹林：青绿。浅色是晨雾笋青，深色是竹荫深林；强调色用竹叶绿，保证控件对比。'
             : cfg.colorScheme === 'custom'
               ? '自定义色板：下面每一格都能单独改浅色/深色，改一格立刻生效。'
               : '整套色阶由主色自动派生；错误/成功/警告等状态色保持不变。'}

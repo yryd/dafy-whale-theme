@@ -37,17 +37,17 @@ export type AssetName = WatermarkAsset | FishAsset
  * `sand` ：Solarized 基调，整表直出 —— 它是「暖米底 + 冷灰字 + 冷蓝强调」，
  *          一套配色里两个色相方向，色相旋转做不到。
  */
-export type ColorScheme = 'whale' | 'sand' | 'lemon' | 'navy' | 'silver' | 'custom'
+export type ColorScheme = 'whale' | 'sand' | 'navy' | 'silver' | 'bamboo' | 'custom'
 
 export const COLOR_SCHEMES: readonly ColorScheme[] =
-  ['whale', 'sand', 'lemon', 'navy', 'silver', 'custom']
+  ['whale', 'sand', 'navy', 'silver', 'bamboo', 'custom']
 
 export const COLOR_SCHEME_LABELS: Readonly<Record<ColorScheme, string>> = {
   whale: '海洋（冷蓝，主色可调）',
   sand: '沙滩（Solarized 风格）',
-  lemon: '柠檬（亮黄，主色可调）',
   navy: '黯月（深海军蓝）',
   silver: '扉页（银灰极简）',
+  bamboo: '竹林（青绿）',
   custom: '自定义（逐格调 13 色）',
 }
 
@@ -337,10 +337,13 @@ export function normalizeConfig(raw: unknown): WhaleConfig {
     brandBadgeVisible: asBool(input.brandBadgeVisible, DEFAULTS.brandBadgeVisible),
 
     colorScheme:
-      input.colorScheme === 'sand' ||
-      input.colorScheme === 'lemon' ||
+      // 旧版本里的 'lemon'（亮黄）已被「竹林」取代，老配置自动迁移过去
+      input.colorScheme === 'lemon'
+        ? 'bamboo'
+        : input.colorScheme === 'sand' ||
       input.colorScheme === 'navy' ||
       input.colorScheme === 'silver' ||
+      input.colorScheme === 'bamboo' ||
       input.colorScheme === 'custom'
         ? input.colorScheme
         : 'whale',
@@ -421,21 +424,21 @@ export const BASE_TOKENS: Readonly<Record<string, TokenModes>> = {
 }
 
 /**
- * 柠檬色系：海洋基准表整体转到亮黄后的固化版本（色相 47°）。
- * 固化成表是为了让它成为一个可选预设，而不是"把主色改成绿色"的副作用。
- * 主色可调：选中后改主色会在这个表的基础上继续旋转。
+ * 竹林色系：青绿。取竹的两种状态 —— 浅色是晨雾里的笋青（近白绿底 + 墨绿字），
+ * 深色是竹荫下的深林（近黑绿底 + 淡竹青字）。
+ * 强调色用「竹叶绿」而不是鲜绿：鲜绿在浅底上对比不够，做控件会发虚。
  */
-export const LEMON_TOKENS: Readonly<Record<string, TokenModes>> = {
-  '--dsw-alias-brand-primary': { light: '#859900', dark: '#A3B81F' },
-  '--dsw-alias-bg-base': { light: '#FCF8E9', dark: '#27280A' },
-  '--dsw-alias-bg-layer-1': { light: '#FEFCF3', dark: '#38380F' },
-  '--dsw-alias-bg-layer-2': { light: '#F9F4E0', dark: '#30300B' },
-  '--dsw-alias-bg-overlay': { light: '#FFFFFF', dark: '#3F3F13' },
-  '--dsw-alias-border-l1': { light: '#F2EBC6', dark: '#52501D' },
-  '--dsw-alias-border-l2': { light: '#E8DD9F', dark: '#78742B' },
-  '--dsw-alias-label-primary': { light: '#5C5A0E', dark: '#FFFCDC' },
-  '--dsw-alias-label-secondary': { light: '#8F8645', dark: '#DCD68F' },
-  '--dsw-specific-sidebar-fill': { light: '#F8F4DC', dark: '#2F300C' },
+export const BAMBOO_TOKENS: Readonly<Record<string, TokenModes>> = {
+  '--dsw-alias-brand-primary': { light: '#45703A', dark: '#8FBF6A' },
+  '--dsw-alias-bg-base': { light: '#F3F7EE', dark: '#101C14' },
+  '--dsw-alias-bg-layer-1': { light: '#FAFCF7', dark: '#17261A' },
+  '--dsw-alias-bg-layer-2': { light: '#E8EFE0', dark: '#1E2F22' },
+  '--dsw-alias-bg-overlay': { light: '#FFFFFF', dark: '#24382A' },
+  '--dsw-alias-border-l1': { light: '#D6E0C9', dark: '#2B4231' },
+  '--dsw-alias-border-l2': { light: '#B9C9A6', dark: '#3A573F' },
+  '--dsw-alias-label-primary': { light: '#24382B', dark: '#E6F0E2' },
+  '--dsw-alias-label-secondary': { light: '#5A6E58', dark: '#A3B79F' },
+  '--dsw-specific-sidebar-fill': { light: '#EBF1E3', dark: '#0C1610' },
   '--dsw-alias-state-error-primary': { light: '#D6456D', dark: '#FF7A93' },
   '--dsw-alias-state-success-primary': { light: '#1F9D72', dark: '#4BC49B' },
   '--dsw-alias-state-warn-primary': { light: '#B97A1E', dark: '#E8B45A' },
@@ -606,15 +609,14 @@ export function deriveTokens(
   customTokens: Record<string, TokenModes> = {},
 ): TokenOverrides {
   // 预设色系：整表直出（暖底 + 冷字的本意就在表里，不能被色相旋转抹平）
-  if (scheme === 'sand' || scheme === 'lemon' || scheme === 'navy' || scheme === 'silver') {
-    const table =
-      scheme === 'sand'
-        ? SAND_TOKENS
-        : scheme === 'lemon'
-          ? LEMON_TOKENS
-          : scheme === 'navy'
-            ? NAVY_TOKENS
-            : SILVER_TOKENS
+  const PRESET_TABLES: Partial<Record<ColorScheme, Readonly<Record<string, TokenModes>>>> = {
+    sand: SAND_TOKENS,
+    navy: NAVY_TOKENS,
+    silver: SILVER_TOKENS,
+    bamboo: BAMBOO_TOKENS,
+  }
+  const table = PRESET_TABLES[scheme]
+  if (table !== undefined) {
     const preset: TokenOverrides = {}
     for (const [name, modes] of Object.entries(table)) preset[name] = { ...modes }
     return preset

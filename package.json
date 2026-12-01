@@ -1,6 +1,6 @@
 {
   "name": "dafy-whale-theme",
-  "version": "2.5.1",
+  "version": "2.5.2",
   "type": "module",
   "main": "lib/index.js",
   "description": "蓝色大肥鱼主题：DeepSeek Harness web 前端的海洋配色、游动鱼群与上升气泡，带「设置 → 海洋主题」可调面板。",

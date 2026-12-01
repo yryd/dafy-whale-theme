@@ -12,9 +12,9 @@ import {
   BASE_TOKENS,
   DEFAULTS,
   DEFAULT_DOCK_LINES,
-  LEMON_TOKENS,
   NAVY_TOKENS,
   SILVER_TOKENS,
+  BAMBOO_TOKENS,
   RANGES,
   SAND_TOKENS,
   bubbleSpecs,
@@ -106,14 +106,10 @@ test('deriveTokens: 默认主色精确还原基准 token（1:1 复现的关键�
   assert.equal(Object.keys(tokens).length, Object.keys(BASE_TOKENS).length)
 })
 
-test('deriveTokens: 柠檬色系整表直出，主色不影响它', () => {
-  const a = deriveTokens('#FF0000', '#00FF00', 'lemon')
-  const b = deriveTokens(DEFAULTS.primaryLight, DEFAULTS.primaryDark, 'lemon')
-  for (const [name, modes] of Object.entries(LEMON_TOKENS)) {
-    assert.equal(a[name].light, modes.light, `${name} light 应等于预设值`)
-    assert.deepEqual(a[name], b[name], `${name} 不应随主色变化`)
-  }
-  assert.equal(a['--dsw-alias-brand-primary'].light, '#859900')
+test('色系迁移: 旧配置的 lemon 自动指向 bamboo', () => {
+  assert.equal(normalizeConfig({ colorScheme: 'lemon' }).colorScheme, 'bamboo')
+  assert.equal(normalizeConfig({ colorScheme: 'bamboo' }).colorScheme, 'bamboo')
+  assert.equal(normalizeConfig({ colorScheme: 'nope' }).colorScheme, 'whale')
 })
 
 test('deriveTokens: 黯月色系整表直出，深色底是深海军蓝', () => {
@@ -123,6 +119,15 @@ test('deriveTokens: 黯月色系整表直出，深色底是深海军蓝', () => 
   }
   assert.equal(a['--dsw-alias-bg-base'].dark, '#1B2360')
   assert.equal(a['--dsw-alias-label-primary'].dark, '#E8ECFF')
+})
+
+test('deriveTokens: 竹林色系整表直出，青绿', () => {
+  const a = deriveTokens('#FF0000', '#00FF00', 'bamboo')
+  for (const [name, modes] of Object.entries(BAMBOO_TOKENS)) {
+    assert.deepEqual(a[name], modes, `${name} 应等于预设值`)
+  }
+  assert.equal(a['--dsw-alias-bg-base'].light, '#F3F7EE')
+  assert.equal(a['--dsw-alias-bg-base'].dark, '#101C14')
 })
 
 test('deriveTokens: 扉页色系整表直出，银灰极简', () => {
