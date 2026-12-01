@@ -20,7 +20,7 @@ function makeDocument() {
   const appended = []
   return {
     appended,
-    documentElement: { style: { setProperty() {} } },
+    documentElement: { style: { setProperty() {} }, dataset: {} },
     querySelector: () => null,
     createElement: () => {
       const el = {
@@ -241,8 +241,8 @@ test('设置面板组件可以渲染成树', async () => {
   assert.ok(tree, '面板应可渲染')
   assert.equal(tree.type, 'div')
   assert.equal(tree.props.className, 'dafy-panel')
-  // 7 个分组：品牌区 / 配色 / 背景与氛围 / 鱼群 / 每日鱼语 / 界面 / 重置
-  assert.equal(tree.props.children.length, 7)
+  // 8 个分组：品牌区 / 配色 / 背景与氛围 / 鱼群 / 每日鱼语 / 界面 / 主对话玻璃 / 重置
+  assert.equal(tree.props.children.length, 8)
 })
 
 test('外部 require 未知模块会抛出（保证没有偷偷引入依赖）', async () => {
@@ -259,7 +259,7 @@ test('CSS 必须消费 toCssVars 产出的每一个 --dafy-* 变量', async () =
   const source = await readFile(join(root, 'lib', 'client.cjs'), 'utf8')
   const vars = Object.keys(toCssVars({}))
   // 2.2.2 起品牌文字与胶囊改成固定 24px 锁定，不再吃 CSS 变量，只剩这 4 个。
-  assert.ok(vars.length >= 4, `应至少有 4 个 CSS 变量，实际 ${vars.length}`)
+  assert.ok(vars.length >= 5, `应至少有 5 个 CSS 变量，实际 ${vars.length}`)
   for (const name of vars) {
     assert.ok(
       source.includes(`var(${name}`),

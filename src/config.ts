@@ -102,6 +102,12 @@ export interface WhaleConfig {
   chipTextOff: string
   /** 整体缩放 0.6–1.5。 */
   globalScale: number
+
+  // ---- 第 7 组：主对话玻璃 ----
+  /** 玻璃面开关（输入卡 / 回答卡 / 提问气泡）。 */
+  glassEnabled: boolean
+  /** 玻璃底色不透明度 40–100（%）。 */
+  glassOpacity: number
 }
 
 /** 内置语录（改造前的 7 条）。 */
@@ -161,6 +167,10 @@ export const DEFAULTS: WhaleConfig = {
   chipTextOn: '收起鱼群',
   chipTextOff: '召唤鱼群',
   globalScale: 1,
+
+  // 主对话玻璃
+  glassEnabled: true,
+  glassOpacity: 72,
 }
 
 /** 数值字段的可调范围（UI 滑杆与 normalize 共用，保证两端一致）。 */
@@ -173,6 +183,7 @@ export const RANGES = {
   fishOpacityScale: { min: 0, max: 2, step: 0.05 },
   fishSizeScale: { min: 0.5, max: 2, step: 0.05 },
   bubbleCount: { min: 0, max: 30, step: 1 },
+  glassOpacity: { min: 40, max: 100, step: 1 },
   bubbleSpeedScale: { min: 0.5, max: 2, step: 0.05 },
   dockIntervalMs: { min: 3000, max: 30000, step: 500 },
   globalScale: { min: 0.6, max: 1.5, step: 0.01 },
@@ -284,6 +295,9 @@ export function normalizeConfig(raw: unknown): WhaleConfig {
     chipTextOn: asString(input.chipTextOn, DEFAULTS.chipTextOn),
     chipTextOff: asString(input.chipTextOff, DEFAULTS.chipTextOff),
     globalScale: numeric('globalScale'),
+
+    glassEnabled: asBool(input.glassEnabled, DEFAULTS.glassEnabled),
+    glassOpacity: numeric('glassOpacity'),
   }
 }
 
@@ -524,6 +538,8 @@ export function toCssVars(cfg: WhaleConfig): Record<string, string> {
   return {
     '--dafy-scale': String(cfg.globalScale),
     '--dafy-logo-size': `${round2(cfg.brandIconSize * cfg.globalScale)}px`,
+    // 玻璃面的不透明度（CSS 侧用 color-mix 掺进底色里）
+    '--dafy-glass-alpha': `${Math.round(cfg.glassOpacity)}%`,
     '--dafy-watermark-opacity': String(cfg.watermarkOpacity),
     '--dafy-wash-strength': String(cfg.washStrength / 100),
   }

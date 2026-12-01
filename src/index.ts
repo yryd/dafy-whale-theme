@@ -142,6 +142,15 @@ export const Config = z.object({
     .min(RANGES.globalScale.min)
     .max(RANGES.globalScale.max)
     .default(DEFAULTS.globalScale).volatile(),
+
+  // 第 7 组：主对话玻璃
+  glassEnabled: z.boolean().default(DEFAULTS.glassEnabled).volatile(),
+  glassOpacity: z
+    .number()
+    .step(RANGES.glassOpacity.step)
+    .min(RANGES.glassOpacity.min)
+    .max(RANGES.glassOpacity.max)
+    .default(DEFAULTS.glassOpacity).volatile(),
 })
 
 /** 宿主侧用到的最小上下文面（只声明实际用到的成员）。 */

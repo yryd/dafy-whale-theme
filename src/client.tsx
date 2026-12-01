@@ -144,6 +144,8 @@ function applyTheme(cfg: WhaleConfig): void {
   for (const [name, value] of Object.entries(toCssVars(cfg))) {
     root.style.setProperty(name, value)
   }
+  // 玻璃开关挂在 <html> 上，由 CSS 的 [data-dafy-glass='on'] 消费。
+  root.dataset.dafyGlass = cfg.glassEnabled ? 'on' : 'off'
 
   const pushTokens = (): void => {
     if (clientCtx === undefined) return
@@ -203,6 +205,58 @@ const CSS = `
   to { transform: translateX(112vw); }
 }
 @keyframes dafy-pop { from { transform: translateY(8px) scale(.9); opacity: 0; } }
+/* ---- 玻璃面 ----
+   输入卡 / 回答卡 / 提问气泡三处共用一套观感。
+   不用 backdrop-filter：这些面背后是 .frame 的纯色，糊纯色看不出效果，
+   所以用「半透明底色 + 1px 描边 + 投影」做伪玻璃，零 GPU 开销。 */
+/* ⚠️ 变量必须定义在 body 上，不能定义在 html 上：DSH 的 --dsw-* token 全部
+   定义在 body 里，html 层拿不到 --dsw-specific-sidebar-fill，color-mix 会变成
+   无效值，三张卡片就会整块透明（没有底色、没有投影）。 */
+html[data-dafy-glass='on'] body {
+  --dafy-glass-bg: color-mix(
+    in srgb,
+    var(--dsw-specific-sidebar-fill) var(--dafy-glass-alpha, 72%),
+    transparent
+  );
+  --dafy-glass-shadow:
+    0 0 0 1px color-mix(in srgb, var(--dsw-alias-border-l2) 42%, transparent),
+    0 10px 22px -18px rgba(19, 58, 122, .38),
+    0 1px 14px rgba(19, 58, 122, .10);
+}
+
+/* 回答卡排除步骤过程块内部的节点：reasoning / tool-call 行同样带
+   [data-chat-flow-kind] 和 [data-chat-flow]，不排除会碎成一堆小卡。 */
+html[data-dafy-glass='on'] [data-composer-card],
+html[data-dafy-glass='on'] [data-chat-flow-kind='assistant-step']:not([data-step-process-content] *),
+html[data-dafy-glass='on'] [data-message-bubble] {
+  background: var(--dafy-glass-bg);
+  box-shadow: var(--dafy-glass-shadow);
+  /* 卡片底色的不透明等效色：卡片内部需要自己铺底色的元素（吸顶表头）用它，
+     才不会比卡片浅一条。只定义在卡片上，卡片外回落到 DSH 原来的底色。 */
+  --dafy-card-solid: color-mix(
+    in srgb,
+    var(--dsw-specific-sidebar-fill) var(--dafy-glass-alpha, 72%),
+    var(--dsw-alias-bg-base)
+  );
+}
+
+html[data-dafy-glass='on'] [data-chat-flow-kind='assistant-step']:not([data-step-process-content] *) {
+  border-radius: 12px;
+  padding: 10px 14px;
+}
+
+/* 简单轮次的思考块就渲染在回答卡内部：展开后表头吸顶，DSH 给它铺
+   --dsw-alias-bg-base，在卡片上就是一条白边。
+   权重必须压过 .root[data-expanded] [data-open] [data-disclosure-header] (0,4,0)。 */
+html[data-dafy-glass='on'] [data-chat-flow] [data-expanded] [data-open] [data-disclosure-header] {
+  background: var(--dafy-card-solid, var(--dsw-alias-bg-base));
+}
+
+/* 过程块的上下淡出遮罩（滚到顶/底时出现）。平铺卡片上它像一条渐变白边。 */
+html[data-dafy-glass='on'] [data-step-process-body] {
+  mask-image: none;
+}
+
 .dafy-dock { display: flex; justify-content: center; padding: 2px 0 6px; }
 .dafy-dock-pill {
   display: inline-flex; align-items: center; gap: 7px;
@@ -807,6 +861,23 @@ function MarineSettingsSection(): React.ReactElement {
         </Row>
       </Group>
 
+      <Group title="主对话玻璃">
+        <Row label="启用玻璃面">
+          <Toggle value={cfg.glassEnabled} onChange={(v) => set('glassEnabled', v)} />
+        </Row>
+        <Row label="不透明度">
+          <Slider
+            field="glassOpacity"
+            value={cfg.glassOpacity}
+            suffix="%"
+            onChange={(v) => set('glassOpacity', v)}
+          />
+        </Row>
+        <p className="dafy-hint">
+          输入卡、回答卡、提问气泡共用同一套底色与投影；不使用 backdrop-filter，没有 GPU 开销。
+        </p>
+      </Group>
+
       <Group title="重置">
         <ResetRow />
         <p className="dafy-hint">
@@ -832,9 +903,11 @@ export function apply(ctx: ClientContext): void {
       el = document.createElement('style')
       el.dataset.pluginCss = id
       el.dataset.plugin = 'dafy-whale-theme'
-      el.textContent = CSS
       document.head.appendChild(el)
     }
+    // 热更新 / fiber 重载时上一代的 <style> 还在 head 里；只在元素不存在时写
+    // textContent 会让 CSS 改动必须整页刷新才生效，所以这里每次都对齐。
+    if (el.textContent !== CSS) el.textContent = CSS
     return () => {
       if (el !== null && el.parentNode !== null) el.parentNode.removeChild(el)
     }
