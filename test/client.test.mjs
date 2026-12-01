@@ -40,6 +40,7 @@ function makeReact() {
   return {
     createElement: (type, props, ...children) => ({ type, props, children }),
     useState: (initial) => [typeof initial === 'function' ? initial() : initial, () => {}],
+    useRef: (initial) => ({ current: initial }),
     useEffect: () => {},
     useSyncExternalStore: (_subscribe, getSnapshot) => getSnapshot(),
     Fragment: Symbol('Fragment'),
@@ -162,12 +163,13 @@ test('注入声明包含 slots / theme / configForms', async () => {
   assert.equal(typeof exportsObject.apply, 'function')
 })
 
-test('注册了全部 6 个插槽', async () => {
+test('注册了全部 7 个插槽', async () => {
   const { registrations } = await applyWithStubs()
   const names = registrations.map((entry) => entry.options.name).sort()
   assert.deepEqual(names, [
     'conversation.input.dock',
     'settings.section',
+    'settings.section.icon',
     'shell.overlay',
     'sidebar.brand.mark',
     'sidebar.brand.name',
@@ -241,8 +243,19 @@ test('设置面板组件可以渲染成树', async () => {
   assert.ok(tree, '面板应可渲染')
   assert.equal(tree.type, 'div')
   assert.equal(tree.props.className, 'dafy-panel')
-  // 8 个分组：品牌区 / 配色 / 背景与氛围 / 鱼群 / 每日鱼语 / 界面 / 主对话玻璃 / 重置
-  assert.equal(tree.props.children.length, 8)
+  const children = childrenOf(tree)
+  // 子节点：头部（logo + 标题）→ 分页标签 → 8 张分组卡片
+  const head = expand(children[0])
+  assert.equal(head.type, 'header')
+  assert.equal(head.props.className, 'dafy-head')
+  const nav = expand(children[1])
+  assert.equal(nav.type, 'nav')
+  assert.equal(nav.props.className, 'dafy-tabs')
+  assert.equal(childrenOf(nav).length, 4, '应有 4 个分页标签')
+  // 其余是 8 个分组卡片（品牌区 / 配色 / 背景与氛围 / 鱼群 / 每日鱼语 / 界面 /
+  // 主对话玻璃 / 重置）；分页只负责隐藏，分组仍全部在树里。
+  const groups = children.filter((child) => expand(child)?.props?.className === 'dafy-group')
+  assert.equal(groups.length, 8)
 })
 
 test('外部 require 未知模块会抛出（保证没有偷偷引入依赖）', async () => {

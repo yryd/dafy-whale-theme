@@ -105,19 +105,121 @@ let scope: ConfigForm<WhaleConfig> | undefined
 /** 客户端上下文（供样式/令牌应用使用）。 */
 let clientCtx: ClientContext | undefined
 
-/** 写回一个字段：本地立即生效 + 异步持久化。 */
-function setField<K extends keyof WhaleConfig>(field: K, value: WhaleConfig[K]): void {
+/**
+ * 持久化节流。
+ *
+ * 拖动滑杆时 onChange 会按输入事件触发（一秒可达上百次），每次都走
+ * `configForms.set()` 就是一次宿主 RPC —— 这正是面板"卡"的主因。
+ *
+ * 策略是**按字段合并**：
+ *   · 某字段的第一次改动立即写入（单次点击/单次输入没有任何延迟）；
+ *   · 同一字段在 {@link WRITE_COALESCE_MS} 内的后续改动只更新待写值并重置
+ *     定时器，最后一次停顿后补写一次。
+ * 于是拖一次滑杆 = 2 次 RPC（首帧 + 收尾），而不是数百次；不同字段互不影响。
+ */
+const WRITE_COALESCE_MS = 120
+
+interface DeferredWrite {
+  /** 待写入的最新值。 */
+  value: unknown
+  /** 已经真正写下去的值；与 value 相同就不必补写。 */
+  written: unknown
+  timer: ReturnType<typeof setTimeout> | undefined
+}
+
+const deferredWrites = new Map<keyof WhaleConfig, DeferredWrite>()
+
+/**
+ * 最近一次本地改配置的时间。
+ *
+ * 宿主在每次 `set()` 之后会把配置整表回显（通过 subscribe）。回显往返有延迟，
+ * 顺序也不保证：拖动一开始写下去的值，可能在拖动结束、合并写已落盘之后才回来。
+ * 那时若照单全收，滑杆就会被"旧值"拽回去 —— 这正是"松手后滑块自己动"的原因。
+ *
+ * 所以本地改动之后的一小段窗口内，一律不采信宿主的整表回显。
+ */
+const ECHO_SILENCE_MS = 1500
+let lastLocalChangeAt = 0
+
+function flushDeferredWrite(field: keyof WhaleConfig): void {
+  const entry = deferredWrites.get(field)
+  if (entry === undefined) return
+  deferredWrites.delete(field)
+  if (entry.timer !== undefined) clearTimeout(entry.timer)
+  if (entry.value === entry.written) return
+  void scope?.set(field, entry.value as never)
+}
+
+/** 立即写出所有待写字段（面板卸载 / 页面关闭时调用，避免丢掉最后一次拖动）。 */
+function flushAllWrites(): void {
+  for (const field of [...deferredWrites.keys()]) flushDeferredWrite(field)
+}
+
+function writeField<K extends keyof WhaleConfig>(field: K, value: WhaleConfig[K]): void {
+  const entry = deferredWrites.get(field)
+  if (entry === undefined) {
+    // 首帧直写，保证单次交互立刻落盘
+    void scope?.set(field, value)
+    deferredWrites.set(field, { value, written: value, timer: undefined })
+    return
+  }
+  entry.value = value
+  if (entry.timer !== undefined) clearTimeout(entry.timer)
+  entry.timer = setTimeout(() => flushDeferredWrite(field), WRITE_COALESCE_MS)
+}
+
+/**
+ * 拖动中的「实时窗口」。
+ *
+ * 滑杆拖动时 onChange 会按输入事件连续触发。每次都 `publish` 会让整个面板
+ * （8 张卡片 / 30+ 行控件）重渲染，这才是手感发涩的主因 —— 持久化节流只解决了
+ * RPC，没解决渲染。
+ *
+ * 这里按字段开窗：窗口内**第一次**改动立刻 publish（单次点击、键盘步进零延迟），
+ * 之后的连续改动只更新本地配置 + 写 CSS 变量（便宜），窗口结束后再统一广播一次，
+ * 让读配置的浮层（鱼群、鱼语）跟上。
+ */
+const LIVE_WINDOW_MS = 90
+const liveWindows = new Map<keyof WhaleConfig, ReturnType<typeof setTimeout>>()
+
+/** 写回一个字段：本地立即生效 + 合并后的异步持久化。 */
+function setField<K extends keyof WhaleConfig>(field: K, value: WhaleConfig[K], live = false): void {
   const next = normalizeConfig({ ...current, [field]: value })
-  publish(next)
-  applyTheme(next)
-  void scope?.set(field, next[field])
+  current = next
+  lastLocalChangeAt = Date.now()
+  writeField(field, next[field])
+
+  // 离散控件（开关、输入框、下拉）：立刻生效并广播，零延迟。
+  if (!live) {
+    applyCssVars(next)
+    publish(next)
+    return
+  }
+
+  // 连续控件（滑杆）：拖动中**不碰 :root 上的 CSS 变量**。
+  // 改 :root 的自定义属性会让整篇文档重算样式，在长会话里一次就是几十毫秒，
+  // 拖起来连数字都跟不上手。拖动期间只更新滑杆自己的 DOM（数字与填充），
+  // 停手 120ms 后一次性把变量和配置广播出去。
+  const pending = liveWindows.get(field)
+  if (pending !== undefined) clearTimeout(pending)
+  liveWindows.set(field, setTimeout(() => {
+    liveWindows.delete(field)
+    applyTheme(current)
+    publish(current)
+  }, LIVE_WINDOW_MS))
 }
 
 /** 恢复全部默认值。 */
 function resetAll(): void {
   const next = normalizeConfig(DEFAULTS)
+  lastLocalChangeAt = Date.now()
   publish(next)
   applyTheme(next)
+  for (const field of [...deferredWrites.keys()]) {
+    const entry = deferredWrites.get(field)
+    if (entry?.timer !== undefined) clearTimeout(entry.timer)
+  }
+  deferredWrites.clear()
   for (const field of Object.keys(DEFAULTS) as (keyof WhaleConfig)[]) {
     void scope?.set(field, next[field])
   }
@@ -138,14 +240,56 @@ let themeAppliedOnce = false
  *   - 之后 200ms 防抖——DSH 每次 `overrideTokens` 调用都会在 fiber 上登记一个
  *     effect，逐帧调用会累积大量无效 effect。
  */
-function applyTheme(cfg: WhaleConfig): void {
+/**
+ * 写 CSS 变量。
+ *
+ * ⚠️ 在 :root 上改自定义属性会让**整篇文档**重算样式（自定义属性会继承到每个
+ * 元素）。这个会话 DOM 很大（几十轮消息 + 浮层 + 鱼群），如果每个输入事件都写
+ * 一次，就是 60 次/秒的全量重算 —— 滑杆"卡卡的"根因就在这里，而不是 RPC。
+ *
+ * 所以这里做两件事：
+ *   1. 只写真正变了的项（逐项对比上次写入的值）；
+ *   2. 连续写入合并到 ~60ms 一次（拖动时仍有实时反馈，但重算频率降一个数量级）。
+ */
+const VARS_THROTTLE_MS = 60
+const appliedVars = new Map<string, string>()
+let appliedGlass: string | undefined
+let pendingVars: Record<string, string> | null = null
+let pendingGlass: string | undefined
+let varsTimer: ReturnType<typeof setTimeout> | undefined
+
+function applyCssVars(cfg: WhaleConfig): void {
+  if (typeof document === 'undefined') return
+  pendingVars = toCssVars(cfg)
+  pendingGlass = cfg.glassEnabled ? 'on' : 'off'
+  if (varsTimer !== undefined) return
+  varsTimer = setTimeout(flushCssVars, VARS_THROTTLE_MS)
+}
+
+function flushCssVars(): void {
+  varsTimer = undefined
+  const vars = pendingVars
+  const glass = pendingGlass
+  pendingVars = null
+  pendingGlass = undefined
   if (typeof document === 'undefined') return
   const root = document.documentElement
-  for (const [name, value] of Object.entries(toCssVars(cfg))) {
-    root.style.setProperty(name, value)
+  if (vars !== null) {
+    for (const [name, value] of Object.entries(vars)) {
+      if (appliedVars.get(name) === value) continue
+      root.style.setProperty(name, value)
+      appliedVars.set(name, value)
+    }
   }
   // 玻璃开关挂在 <html> 上，由 CSS 的 [data-dafy-glass='on'] 消费。
-  root.dataset.dafyGlass = cfg.glassEnabled ? 'on' : 'off'
+  if (glass !== undefined && appliedGlass !== glass) {
+    root.dataset.dafyGlass = glass
+    appliedGlass = glass
+  }
+}
+
+function applyTheme(cfg: WhaleConfig): void {
+  applyCssVars(cfg)
 
   const pushTokens = (): void => {
     if (clientCtx === undefined) return
@@ -222,6 +366,14 @@ body [data-dsh-bottom-panel],
 body [data-dsh-bottom-panel] [data-dsh-pane],
 body [data-dsh-bottom-panel] [data-dockkit-surface] {
   background: var(--dsw-specific-sidebar-fill);
+}
+
+/* 设置面板打开时冻结海面动画：浮层是全屏且持续动画的，弹窗打开后每一帧仍要
+   绘制它，输入事件会跟动画抢主线程。外观完全不变，只是不再逐帧重绘。
+   用挂载时打上的属性而不是 :has() —— :has() 会在每次 DOM 变化时被重新求值。 */
+html[data-dafy-panel] .dafy-school,
+html[data-dafy-panel] .dafy-school * {
+  animation-play-state: paused;
 }
 
 /* ---- 玻璃面 ----
@@ -323,22 +475,114 @@ html[data-dafy-glass='on'] [data-step-process-body] {
 }
 
 /* ---- 设置面板 ---- */
-.dafy-panel { display: flex; flex-direction: column; gap: 18px; font-size: 13px; color: var(--dsw-alias-label-primary); }
-.dafy-group { display: flex; flex-direction: column; gap: 8px; }
-.dafy-group-title {
-  margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .04em;
-  color: var(--dsw-alias-label-secondary);
-  border-bottom: 1px solid var(--dsw-alias-border-l1); padding-bottom: 5px;
+.dafy-head { display: flex; align-items: center; gap: 10px; }
+.dafy-head-logo {
+  flex: none; width: 30px; height: 30px; border-radius: 9px;
+  background-color: var(--dsw-alias-brand-primary);
+  background-image: none;
+  -webkit-mask: ${LOGO_MARK}; mask: ${LOGO_MARK};
 }
-.dafy-row { display: flex; align-items: center; gap: 10px; min-height: 26px; }
-.dafy-row-label { flex: 0 0 132px; color: var(--dsw-alias-label-secondary); }
-.dafy-row-body { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
-.dafy-slider { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
-.dafy-slider input[type="range"] { flex: 1; min-width: 0; accent-color: var(--dsw-alias-brand-primary); }
+.dafy-nav-icon {
+  display: inline-block; flex: none;
+  background-color: currentColor;
+  -webkit-mask: ${LOGO_MARK}; mask: ${LOGO_MARK};
+}
+.dafy-head-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+.dafy-head-title { font-size: 14px; font-weight: 600; }
+.dafy-head-sub { font-size: 12px; color: var(--dsw-alias-label-caption); }
+.dafy-panel { display: flex; flex-direction: column; gap: 14px; font-size: 13px; color: var(--dsw-alias-label-primary); }
+
+/* ---- 分页标签 ---- */
+.dafy-tabs {
+  display: flex; gap: 4px; padding: 3px; border-radius: 10px;
+  background: var(--dsw-alias-bg-layer-1);
+  border: 1px solid var(--dsw-alias-border-l1);
+  position: sticky; top: 0; z-index: 2;
+}
+.dafy-tab {
+  flex: 1 1 0; min-width: 0; padding: 6px 10px; border: 0; border-radius: 7px;
+  background: none; color: var(--dsw-alias-label-secondary);
+  font: inherit; font-weight: 500; cursor: pointer;
+  transition: background .15s ease, color .15s ease;
+}
+.dafy-tab:hover { color: var(--dsw-alias-label-primary); }
+.dafy-tab.is-active {
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 14%, transparent);
+  color: var(--dsw-alias-brand-primary);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dsw-alias-brand-primary) 26%, transparent);
+}
+
+/* ---- 分组卡片 ---- */
+.dafy-group {
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 14px 16px 16px; border-radius: 12px;
+  background: var(--dsw-alias-bg-layer-1);
+  border: 1px solid var(--dsw-alias-border-l1);
+}
+.dafy-group[hidden] { display: none; }
+.dafy-group-title {
+  margin: 0 0 2px; font-size: 13px; font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+  display: flex; align-items: center; gap: 8px;
+}
+.dafy-group-title::before {
+  content: ''; width: 3px; height: 12px; border-radius: 2px;
+  background: var(--dsw-alias-brand-primary);
+}
+
+/* ---- 设置行 ---- */
+.dafy-row {
+  display: grid; grid-template-columns: 120px minmax(0, 1fr);
+  align-items: center; gap: 12px; min-height: 30px;
+}
+.dafy-row-label { color: var(--dsw-alias-label-secondary); }
+.dafy-row-body { display: flex; align-items: center; gap: 8px; min-width: 0; }
+
+/* ---- 滑杆：自绘轨道 + 圆形滑块，填充由 --pct 驱动 ---- */
+.dafy-slider { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
+.dafy-slider input[type="range"] {
+  -webkit-appearance: none; appearance: none;
+  flex: 1; min-width: 0; height: 4px; border-radius: 999px; cursor: pointer;
+  background:
+    linear-gradient(
+      to right,
+      var(--dsw-alias-brand-primary) 0 var(--pct, 50%),
+      var(--dsw-alias-border-l1) var(--pct, 50%) 100%
+    );
+}
+.dafy-slider input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none;
+  width: 14px; height: 14px; border-radius: 50%;
+  background: #fff; border: 2px solid var(--dsw-alias-brand-primary);
+  box-shadow: 0 1px 3px rgba(19, 58, 122, .28);
+}
+.dafy-slider input[type="range"]::-moz-range-thumb {
+  width: 14px; height: 14px; border-radius: 50%;
+  background: #fff; border: 2px solid var(--dsw-alias-brand-primary);
+}
+.dafy-slider input[type="range"]:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 3px; }
 .dafy-slider-value {
   flex: none; min-width: 52px; text-align: right;
-  font-variant-numeric: tabular-nums; color: var(--dsw-alias-label-caption);
+  font-variant-numeric: tabular-nums; color: var(--dsw-alias-label-secondary);
 }
+
+/* ---- 开关：checkbox 改画成拨杆 ---- */
+.dafy-toggle {
+  -webkit-appearance: none; appearance: none;
+  position: relative; flex: none; margin: 0;
+  width: 36px; height: 20px; border-radius: 999px; cursor: pointer;
+  background: var(--dsw-alias-border-l2);
+  transition: background .16s ease;
+}
+.dafy-toggle::after {
+  content: ''; position: absolute; top: 2px; left: 2px;
+  width: 16px; height: 16px; border-radius: 50%; background: #fff;
+  box-shadow: 0 1px 2px rgba(19, 58, 122, .3);
+  transition: transform .16s ease;
+}
+.dafy-toggle:checked { background: var(--dsw-alias-brand-primary); }
+.dafy-toggle:checked::after { transform: translateX(16px); }
+.dafy-toggle:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }
 .dafy-input, .dafy-textarea {
   box-sizing: border-box; width: 100%; min-width: 0;
   padding: 3px 7px; border-radius: 6px;
@@ -367,7 +611,8 @@ html[data-dafy-glass='on'] [data-step-process-body] {
   color: var(--dsw-alias-state-error-primary);
 }
 .dafy-btn-danger:hover { border-color: var(--dsw-alias-state-error-primary); }
-.dafy-hint { color: var(--dsw-alias-label-caption); font-size: 12px; margin: 0; }
+.dafy-hint { color: var(--dsw-alias-label-caption); font-size: 12px; line-height: 1.5; margin: 0 0 0 132px; }
+.dafy-group[hidden] .dafy-hint { display: none; }
 `
 
 // ---------------------------------------------------------------------------
@@ -524,7 +769,12 @@ function Toggle({
   onChange: (next: boolean) => void
 }): React.ReactElement {
   return (
-    <input type="checkbox" checked={value} onChange={(event) => onChange(event.target.checked)} />
+    <input
+      type="checkbox"
+      className="dafy-toggle"
+      checked={value}
+      onChange={(event) => onChange(event.target.checked)}
+    />
   )
 }
 
@@ -542,19 +792,46 @@ function Slider({
   onChange: (next: number) => void
 }): React.ReactElement {
   const range = RANGES[field]
+  const inputRef = React.useRef<HTMLInputElement>(null)
+  const labelRef = React.useRef<HTMLSpanElement>(null)
+  const text = (v: number): string => `${format !== undefined ? format(v) : v}${suffix}`
+  const pct = (v: number): string => {
+    const span = range.max - range.min
+    const ratio = span === 0 ? 0 : (v - range.min) / span
+    return `${(Math.min(1, Math.max(0, ratio)) * 100).toFixed(1)}%`
+  }
+
+  // 非受控：外部值（重置、切换分页、另一处改动）变了才同步回 DOM。
+  // 拖动过程中完全不经过 React —— 这是滑杆跟手的关键。
+  React.useEffect(() => {
+    const el = inputRef.current
+    if (el !== null) {
+      if (Number(el.value) !== value) el.value = String(value)
+      el.style.setProperty('--pct', pct(value))
+    }
+    if (labelRef.current !== null) labelRef.current.textContent = text(value)
+  }, [value, range.min, range.max])
+
   return (
     <span className="dafy-slider">
       <input
+        ref={inputRef}
         type="range"
         min={range.min}
         max={range.max}
         step={range.step}
-        value={value}
-        onChange={(event) => onChange(Number(event.target.value))}
+        defaultValue={value}
+        style={{ '--pct': pct(value) } as React.CSSProperties}
+        onInput={(event) => {
+          const el = event.target as HTMLInputElement
+          const v = Number(el.value)
+          el.style.setProperty('--pct', pct(v))
+          if (labelRef.current !== null) labelRef.current.textContent = text(v)
+        }}
+        onChange={(event) => onChange(Number((event.target as HTMLInputElement).value))}
       />
-      <span className="dafy-slider-value">
-        {format !== undefined ? format(value) : value}
-        {suffix}
+      <span ref={labelRef} className="dafy-slider-value">
+        {text(value)}
       </span>
     </span>
   )
@@ -647,12 +924,14 @@ function AssetSelect<T extends string>({
 function Group({
   title,
   children,
+  hidden = false,
 }: {
   title: string
   children: React.ReactNode
+  hidden?: boolean
 }): React.ReactElement {
   return (
-    <section className="dafy-group">
+    <section className="dafy-group" hidden={hidden}>
       <h3 className="dafy-group-title">{title}</h3>
       {children}
     </section>
@@ -718,18 +997,64 @@ const WATERMARK_OPTIONS: readonly WatermarkAsset[] = [
 ]
 const FISH_OPTIONS: readonly FishAsset[] = ['fish_idle.png', 'fish_happy.png']
 
+/** 设置面板的分页。分组很多，平铺一列既难找也难快速扫读。 */
+const PANEL_TABS = [
+  { id: 'look', label: '外观' },
+  { id: 'mood', label: '氛围' },
+  { id: 'text', label: '文案' },
+  { id: 'more', label: '重置' },
+] as const
+
+type PanelTab = (typeof PANEL_TABS)[number]['id']
+
 function MarineSettingsSection(): React.ReactElement {
   const cfg = useConfig()
   const set = setField
+  // 滑杆走 live 通道：拖动过程中不触发面板重渲染
+  const setLive = <K extends keyof WhaleConfig>(field: K, value: WhaleConfig[K]): void =>
+    setField(field, value, true)
+  const [tab, setTab] = React.useState<PanelTab>('look')
+  React.useEffect(() => {
+    document.documentElement.dataset.dafyPanel = '1'
+    return () => {
+      delete document.documentElement.dataset.dafyPanel
+    }
+  }, [])
+
+  // 分组 → 所属分页。分页只是「隐藏其余 page」，所有控件仍在树里（可被搜索/测试遍历）。
+  const groups: Array<{ tab: PanelTab; node: React.ReactElement }> = []
 
   return (
     <div className="dafy-panel">
-      <Group title="品牌区">
+      <header className="dafy-head">
+        <span className="dafy-head-logo" aria-hidden />
+        <span className="dafy-head-text">
+          <span className="dafy-head-title">海洋主题</span>
+          <span className="dafy-head-sub">蓝鲸配色 · 鱼群 · 每日鱼语</span>
+        </span>
+      </header>
+
+      <nav className="dafy-tabs" role="tablist" aria-label="海洋主题设置">
+        {PANEL_TABS.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === item.id}
+            className={tab === item.id ? 'dafy-tab is-active' : 'dafy-tab'}
+            onClick={() => setTab(item.id)}
+          >
+            {item.label}
+          </button>
+        ))}
+      </nav>
+
+      <Group title="品牌区" hidden={tab !== 'look'}>
         <Row label="显示鲸鱼图标">
           <Toggle value={cfg.brandIconVisible} onChange={(v) => set('brandIconVisible', v)} />
         </Row>
         <Row label="图标大小">
-          <Slider field="brandIconSize" value={cfg.brandIconSize} suffix="px" onChange={(v) => set('brandIconSize', v)} />
+          <Slider field="brandIconSize" value={cfg.brandIconSize} suffix="px" onChange={(v) => setLive('brandIconSize', v)} />
         </Row>
         <Row label="显示品牌文字">
           <Toggle value={cfg.brandTextVisible} onChange={(v) => set('brandTextVisible', v)} />
@@ -743,7 +1068,7 @@ function MarineSettingsSection(): React.ReactElement {
         <p className="dafy-hint">徽章固定显示当前 DSH 版本号（如 0.2.3-alpha.3-e277c1f）。</p>
       </Group>
 
-      <Group title="配色">
+      <Group title="配色" hidden={tab !== 'look'}>
         <Row label="亮色主色">
           <ColorInput value={cfg.primaryLight} onChange={(v) => set('primaryLight', v)} />
         </Row>
@@ -753,12 +1078,12 @@ function MarineSettingsSection(): React.ReactElement {
         <p className="dafy-hint">整套色阶由主色自动派生；错误/成功/警告等状态色保持不变。</p>
       </Group>
 
-      <Group title="背景与氛围">
+      <Group title="背景与氛围" hidden={tab !== 'mood'}>
         <Row label="海面光晕">
           <Toggle value={cfg.washEnabled} onChange={(v) => set('washEnabled', v)} />
         </Row>
         <Row label="光晕强度">
-          <Slider field="washStrength" value={cfg.washStrength} suffix="%" onChange={(v) => set('washStrength', v)} />
+          <Slider field="washStrength" value={cfg.washStrength} suffix="%" onChange={(v) => setLive('washStrength', v)} />
         </Row>
         <Row label="背景水印">
           <Toggle value={cfg.watermarkVisible} onChange={(v) => set('watermarkVisible', v)} />
@@ -768,7 +1093,7 @@ function MarineSettingsSection(): React.ReactElement {
             field="watermarkOpacity"
             value={cfg.watermarkOpacity}
             format={(v) => v.toFixed(2)}
-            onChange={(v) => set('watermarkOpacity', v)}
+            onChange={(v) => setLive('watermarkOpacity', v)}
           />
         </Row>
         <Row label="水印素材">
@@ -780,19 +1105,19 @@ function MarineSettingsSection(): React.ReactElement {
         </Row>
       </Group>
 
-      <Group title="鱼群">
+      <Group title="鱼群" hidden={tab !== 'mood'}>
         <Row label="显示鱼群">
           <Toggle value={cfg.schoolEnabled} onChange={(v) => set('schoolEnabled', v)} />
         </Row>
         <Row label="鱼群数量">
-          <Slider field="fishCount" value={cfg.fishCount} suffix=" 条" onChange={(v) => set('fishCount', v)} />
+          <Slider field="fishCount" value={cfg.fishCount} suffix=" 条" onChange={(v) => setLive('fishCount', v)} />
         </Row>
         <Row label="游动速度">
           <Slider
             field="fishSpeedScale"
             value={cfg.fishSpeedScale}
             format={(v) => `${v.toFixed(2)}×`}
-            onChange={(v) => set('fishSpeedScale', v)}
+            onChange={(v) => setLive('fishSpeedScale', v)}
           />
         </Row>
         <Row label="鱼群透明度">
@@ -800,7 +1125,7 @@ function MarineSettingsSection(): React.ReactElement {
             field="fishOpacityScale"
             value={cfg.fishOpacityScale}
             format={(v) => `${v.toFixed(2)}×`}
-            onChange={(v) => set('fishOpacityScale', v)}
+            onChange={(v) => setLive('fishOpacityScale', v)}
           />
         </Row>
         <Row label="鱼的大小">
@@ -808,7 +1133,7 @@ function MarineSettingsSection(): React.ReactElement {
             field="fishSizeScale"
             value={cfg.fishSizeScale}
             format={(v) => `${v.toFixed(2)}×`}
-            onChange={(v) => set('fishSizeScale', v)}
+            onChange={(v) => setLive('fishSizeScale', v)}
           />
         </Row>
         <Row label="显示大鲸鱼">
@@ -824,19 +1149,19 @@ function MarineSettingsSection(): React.ReactElement {
           <Toggle value={cfg.bubbleEnabled} onChange={(v) => set('bubbleEnabled', v)} />
         </Row>
         <Row label="气泡数量">
-          <Slider field="bubbleCount" value={cfg.bubbleCount} suffix=" 个" onChange={(v) => set('bubbleCount', v)} />
+          <Slider field="bubbleCount" value={cfg.bubbleCount} suffix=" 个" onChange={(v) => setLive('bubbleCount', v)} />
         </Row>
         <Row label="气泡速度">
           <Slider
             field="bubbleSpeedScale"
             value={cfg.bubbleSpeedScale}
             format={(v) => `${v.toFixed(2)}×`}
-            onChange={(v) => set('bubbleSpeedScale', v)}
+            onChange={(v) => setLive('bubbleSpeedScale', v)}
           />
         </Row>
       </Group>
 
-      <Group title="每日鱼语">
+      <Group title="每日鱼语" hidden={tab !== 'text'}>
         <Row label="显示鱼语">
           <Toggle value={cfg.dockEnabled} onChange={(v) => set('dockEnabled', v)} />
         </Row>
@@ -846,7 +1171,7 @@ function MarineSettingsSection(): React.ReactElement {
             value={cfg.dockIntervalMs}
             format={(v) => (v / 1000).toFixed(1)}
             suffix=" 秒"
-            onChange={(v) => set('dockIntervalMs', v)}
+            onChange={(v) => setLive('dockIntervalMs', v)}
           />
         </Row>
         <Row label="显示表情">
@@ -863,7 +1188,7 @@ function MarineSettingsSection(): React.ReactElement {
         <p className="dafy-hint">每行一条语录；空行会被忽略（不显示），可留空行继续编辑。</p>
       </Group>
 
-      <Group title="界面">
+      <Group title="界面" hidden={tab !== 'text'}>
         <Row label="收起时文字">
           <TextInput value={cfg.chipTextOn} onChange={(v) => set('chipTextOn', v)} />
         </Row>
@@ -875,12 +1200,12 @@ function MarineSettingsSection(): React.ReactElement {
             field="globalScale"
             value={cfg.globalScale}
             format={(v) => `${v.toFixed(2)}×`}
-            onChange={(v) => set('globalScale', v)}
+            onChange={(v) => setLive('globalScale', v)}
           />
         </Row>
       </Group>
 
-      <Group title="主对话玻璃">
+      <Group title="主对话玻璃" hidden={tab !== 'look'}>
         <Row label="启用玻璃面">
           <Toggle value={cfg.glassEnabled} onChange={(v) => set('glassEnabled', v)} />
         </Row>
@@ -889,7 +1214,7 @@ function MarineSettingsSection(): React.ReactElement {
             field="glassOpacity"
             value={cfg.glassOpacity}
             suffix="%"
-            onChange={(v) => set('glassOpacity', v)}
+            onChange={(v) => setLive('glassOpacity', v)}
           />
         </Row>
         <p className="dafy-hint">
@@ -897,7 +1222,7 @@ function MarineSettingsSection(): React.ReactElement {
         </p>
       </Group>
 
-      <Group title="重置">
+      <Group title="重置" hidden={tab !== 'more'}>
         <ResetRow />
         <p className="dafy-hint">
           把全部 {Object.keys(DEFAULTS).length} 项恢复为出厂默认，含品牌文字、语录列表与配色。
@@ -932,6 +1257,17 @@ export function apply(ctx: ClientContext): void {
     }
   })
 
+  // 面板卸载 / 页面关闭时补写最后一次拖动，避免合并窗口里的值丢失。
+  ctx.effect(() => {
+    const flush = (): void => flushAllWrites()
+    const canListen = typeof window !== 'undefined' && typeof window.addEventListener === 'function'
+    if (canListen) window.addEventListener('pagehide', flush)
+    return () => {
+      if (canListen) window.removeEventListener('pagehide', flush)
+      flushAllWrites()
+    }
+  })
+
   // ---- 2. 取配置表并订阅 ----
   // 参数是插件条目 id（= cordis.patch.yml 的 insert[].id），
   // 也是宿主端导出 Config 后 DSH 为它分配的 settings 命名空间。
@@ -940,6 +1276,10 @@ export function apply(ctx: ClientContext): void {
 
   ctx.effect(() => {
     const read = (): void => {
+      // 本地刚改过配置时忽略宿主回显：它的值可能是拖动早期写下去的旧值，
+      // 采信它会把滑杆拽回去（见 ECHO_SILENCE_MS 的说明）。
+      if (deferredWrites.size > 0 || liveWindows.size > 0) return
+      if (Date.now() - lastLocalChangeAt < ECHO_SILENCE_MS) return
       const snapshot = bound.getSnapshot()
       const value = snapshot.value
       if (value === undefined) return
@@ -1000,6 +1340,15 @@ export function apply(ctx: ClientContext): void {
         label: () => '海洋主题',
       },
       MarineSettingsSection,
+    ),
+  )
+  // 设置导航里「海洋主题」前面那个小图标：id 必须与 section 的 id 一致。
+  slots.inject('settings.section.icon', () =>
+    slots.register(
+      { name: 'settings.section.icon', id: 'dafy-marine', order: 20, label: () => '海洋主题' },
+      (props: { size: number }) => (
+        <span className="dafy-nav-icon" style={{ width: props.size, height: props.size }} aria-hidden />
+      ),
     ),
   )
 }
