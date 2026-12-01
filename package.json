@@ -1,6 +1,6 @@
 {
   "name": "dafy-whale-theme",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "type": "module",
   "main": "lib/index.js",
   "description": "蓝色大肥鱼主题：DeepSeek Harness web 前端的海洋配色、游动鱼群与上升气泡，带「设置 → 海洋主题」可调面板。",
@@ -52,17 +52,17 @@
   ],
   "license": "MIT",
   "author": "yryd",
-  "dependencies": {
-    "@deepseek-ai/schemastery": "^3.18.2"
+  "engines": {
+    "dsh": ">=0.2.3-alpha.3"
   },
-  "peerDependencies": {
-    "@deepseek-ai/dsh": ">=0.1.7-rc.1 <0.1.8"
+  "dependencies": {
+    "@deepseek-ai/schemastery": "^3.20.0-alpha.2"
   },
   "devDependencies": {
-    "@deepseek-ai/dsh-client-ui-settings": "^0.1.7-rc.2",
-    "@types/node": "^20.19.43",
-    "@types/react": "~18.3.1",
-    "react": "^18.3.1",
+    "@deepseek-ai/dsh-client-ui-settings": "^0.2.3-alpha.3",
+    "@types/node": "^24.19.4",
+    "@types/react": "~19.3",
+    "react": "^19.3.1",
     "typescript": "^5.9.3"
   }
 }

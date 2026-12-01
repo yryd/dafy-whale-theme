@@ -156,6 +156,12 @@ interface AssetRoute {
   kind: 'prefix'
   path: string
   handler(req: { method?: string; url?: string }, res: RouteResponse): Promise<void> | void
+  /**
+   * DSH 0.2.2-rc.2 起路由**默认要求认证**（`auth` 缺省 = `required`），
+   * 无认证提供方时直接 503。素材是纯装饰性 PNG，必须显式声明匿名，
+   * 否则 `<img src="/dafy-assets/...">` 在未认证的部署里全部拿不到。
+   */
+  auth?: 'anonymous' | 'required' | 'deny'
 }
 
 interface RouteResponse {
@@ -211,6 +217,7 @@ export function apply(ctx: HostContext, _entryConfig: Record<string, unknown> = 
   const route: AssetRoute = {
     kind: 'prefix',
     path: '/dafy-assets',
+    auth: 'anonymous',
     async handler(req, res) {
       if (req.method !== 'GET' && req.method !== 'HEAD') {
         res.writeHead(405)

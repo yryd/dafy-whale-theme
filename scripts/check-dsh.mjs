@@ -97,22 +97,24 @@ if (typeof patchPath === 'string' && (await exists(patchPath))) {
   check('patch 含自身 insert 行', yaml.includes(`name: ${PKG.name}`))
 }
 
-// ---- 7. 必须声明 @deepseek-ai/dsh peer 范围 ----
+// ---- 7. 必须声明支持的 DSH 版本范围 ----
 //
-// 这条是 0.1.7 事故的直接教训：没有 peerDependencies 时，DSH 的
+// 这条是 0.1.7 事故的直接教训：没有版本声明时，DSH 的
 // `evaluatePluginCompatibility()` 会**整段跳过**检查（源码首行即 return），
 // 于是「API 已变更、插件必然失效」也不会被拦——表现是插件安静地不工作，
 // 只能靠用户发现「面板怎么不见了」。
-// 声明范围后，DSH 会在安装与启动时明确报版本不兼容。
+//
+// 0.2.1-alpha.3 起 `engines.dsh` 优先且**单独决定**结果（此时 peer 被忽略）；
+// 只有缺少 `engines.dsh` 时才回退到 `@deepseek-ai/dsh*` 的 peer 范围。
+// 两种写法都合法，这里要求至少声明一种。
 const dshPeers = Object.keys(PKG.peerDependencies ?? {}).filter(
   (name) => name === '@deepseek-ai/dsh' || name.startsWith('@deepseek-ai/dsh-'),
 )
+const dshEngine = PKG.engines?.dsh
 check(
-  '声明了 @deepseek-ai/dsh peer 范围（缺失则版本不兼容会静默失效）',
-  dshPeers.length > 0,
-  Object.keys(PKG.peerDependencies ?? {}).length > 0
-    ? `peerDependencies 里没有 dsh 系包：${Object.keys(PKG.peerDependencies).join(', ')}`
-    : '完全没有 peerDependencies 字段',
+  '声明了 DSH 版本范围（engines.dsh 或 dsh peer；缺失则版本不兼容会静默失效）',
+  (typeof dshEngine === 'string' && dshEngine.trim() !== '') || dshPeers.length > 0,
+  `engines.dsh=${JSON.stringify(dshEngine)}；peerDependencies=${JSON.stringify(PKG.peerDependencies ?? {})}`,
 )
 
 // ---- 报告 ----

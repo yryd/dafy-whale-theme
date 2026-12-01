@@ -129,6 +129,14 @@ test('素材路由注册为 prefix 形态', () => {
   assert.equal(routes[0].path, '/dafy-assets')
 })
 
+test('素材路由显式声明 auth: anonymous', () => {
+  const { ctx, routes } = makeCtx()
+  host.apply(ctx)
+  // DSH 0.2.2-rc.2 起 webServer.register 的 auth 缺省为 'required'，
+  // 无认证提供方时匿名读图会 503。素材是装饰性 PNG，必须公开。
+  assert.equal(routes[0].auth, 'anonymous')
+})
+
 test('白名单素材返回 200 + image/png 且字节与源文件一致', async () => {
   const res = await routeFor('/dafy-assets/whale_icon.png')
   assert.equal(res.status, 200)

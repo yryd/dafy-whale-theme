@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.2.0 — 2026-11-30
+
+**适配 DSH 0.2.3-alpha.3**（此前被版本上界挡在安装之外）。
+
+- **兼容性声明改用 `engines.dsh`**：`">=0.2.3-alpha.3"`，删除 `peerDependencies` 里的 `@deepseek-ai/dsh`。原因是旧范围 `>=0.1.7-rc.1 <0.1.8` 的**上界**会把 0.2.x 全部拒之门外——DSH 安装时返回 `incompatible-version`，插件根本装不上。只写下界后，0.2.3 及以后（含后续预发布版）都能装。
+- 护栏 `check-dsh` 同步改为「`engines.dsh` 或 dsh peer 至少声明一种」。
+- **素材路由显式声明 `auth: 'anonymous'`**：DSH 0.2.2-rc.2 起 `webServer.register` 的 `auth` 缺省为 `required`，未认证的部署里 `/dafy-assets/*` 会 503，表现为鱼群、气泡、水印、chip 图标全部裂图。已补回归断言（测试 64 → 65 项）。
+- **客户端依赖升到 React 19**：`react` → `^19.3.1`、`@types/react` → `~19.3`。DSH 0.2.3-alpha.2 起 web 外壳只提供 React 19，不再支持 React 18。插件代码未使用 `ReactDOM.render`、`findDOMNode`、`defaultProps`、字符串 ref 等被移除的 API，重编后 `tsc` 与全部测试通过。
+- **依赖与 DSH 0.2.3 对齐**：`@deepseek-ai/schemastery` → `^3.20.0-alpha.2`（与 DSH 自带同版本，保证 Config schema 方言一致）、`@deepseek-ai/dsh-client-ui-settings` → `^0.2.3-alpha.3`、`@types/node` → `^24`。
+- `package-lock.json` 清掉了历史遗留的 DSH 0.1.7 孤儿依赖树（600 → 12 个条目），`npm ci` 不再拉一整套旧 DSH；`check-dsh-names` 因此改为校验真实运行中的 DSH 0.2.3，7 项全过。
+
 ## 2.1.0 — 2026-09-28
 
 **适配 DSH 0.1.7 的配置 API 变更**（`settingsScope` → `configForms`）。
