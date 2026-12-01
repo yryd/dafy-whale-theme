@@ -199,7 +199,7 @@ function setField<K extends keyof WhaleConfig>(field: K, value: WhaleConfig[K], 
   // 连续控件（滑杆）：拖动中**不碰 :root 上的 CSS 变量**。
   // 改 :root 的自定义属性会让整篇文档重算样式，在长会话里一次就是几十毫秒，
   // 拖起来连数字都跟不上手。拖动期间只更新滑杆自己的 DOM（数字与填充），
-  // 停手 120ms 后一次性把变量和配置广播出去。
+  // 停手 LIVE_WINDOW_MS（90ms）后一次性把变量和配置广播出去。
   const pending = liveWindows.get(field)
   if (pending !== undefined) clearTimeout(pending)
   liveWindows.set(field, setTimeout(() => {
@@ -244,12 +244,13 @@ let themeAppliedOnce = false
  * 写 CSS 变量。
  *
  * ⚠️ 在 :root 上改自定义属性会让**整篇文档**重算样式（自定义属性会继承到每个
- * 元素）。这个会话 DOM 很大（几十轮消息 + 浮层 + 鱼群），如果每个输入事件都写
- * 一次，就是 60 次/秒的全量重算 —— 滑杆"卡卡的"根因就在这里，而不是 RPC。
+ * 元素）。这个会话 DOM 很大（几十轮消息 + 浮层 + 鱼群），一次重算几十毫秒 ——
+ * 滑杆"卡卡的"根因就在这里，而不是 RPC。
  *
- * 所以这里做两件事：
+ * 因此：滑杆拖动期间根本不调用本函数（由 setField 的 live 分支在停手后统一应用），
+ * 这里只服务开关/输入框这类离散改动，并仍然做两件事：
  *   1. 只写真正变了的项（逐项对比上次写入的值）；
- *   2. 连续写入合并到 ~60ms 一次（拖动时仍有实时反馈，但重算频率降一个数量级）。
+ *   2. 连点开关时把写入合并到 60ms 一次。
  */
 const VARS_THROTTLE_MS = 60
 const appliedVars = new Map<string, string>()
@@ -612,7 +613,6 @@ html[data-dafy-glass='on'] [data-step-process-body] {
 }
 .dafy-btn-danger:hover { border-color: var(--dsw-alias-state-error-primary); }
 .dafy-hint { color: var(--dsw-alias-label-caption); font-size: 12px; line-height: 1.5; margin: 0 0 0 132px; }
-.dafy-group[hidden] .dafy-hint { display: none; }
 `
 
 // ---------------------------------------------------------------------------
