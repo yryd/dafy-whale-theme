@@ -47,7 +47,7 @@ export const COLOR_SCHEME_LABELS: Readonly<Record<ColorScheme, string>> = {
   sand: '沙滩（Solarized 风格）',
   lemon: '柠檬（亮黄，主色可调）',
   navy: '黯月（深海军蓝）',
-  silver: '素笺（银灰极简）',
+  silver: '扉页（银灰极简）',
   custom: '自定义（逐格调 13 色）',
 }
 
@@ -442,7 +442,7 @@ export const LEMON_TOKENS: Readonly<Record<string, TokenModes>> = {
 }
 
 /**
- * 素笺色系：银灰极简（黑白灰），取「素色信笺」之意。
+ * 扉页色系：银灰极简（黑白灰），取「书的第一页」之意。
  *
  * 参照 Kimi「Silence」海报的调性。海报底色是 #8A8C9A（中灰偏紫），但中灰当页面底
  * 在正文尺寸下不成立：白字 3.33、黑字 6.30 —— 大标题能看，13px 正文会累。

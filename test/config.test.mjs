@@ -125,7 +125,7 @@ test('deriveTokens: 黯月色系整表直出，深色底是深海军蓝', () => 
   assert.equal(a['--dsw-alias-label-primary'].dark, '#E8ECFF')
 })
 
-test('deriveTokens: 素笺色系整表直出，银灰极简', () => {
+test('deriveTokens: 扉页色系整表直出，银灰极简', () => {
   const a = deriveTokens('#FF0000', '#00FF00', 'silver')
   for (const [name, modes] of Object.entries(SILVER_TOKENS)) {
     assert.deepEqual(a[name], modes, `${name} 应等于预设值`)
