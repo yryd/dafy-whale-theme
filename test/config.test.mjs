@@ -14,6 +14,7 @@ import {
   DEFAULT_DOCK_LINES,
   LEMON_TOKENS,
   NAVY_TOKENS,
+  SILVER_TOKENS,
   RANGES,
   SAND_TOKENS,
   bubbleSpecs,
@@ -115,13 +116,22 @@ test('deriveTokens: 柠檬色系整表直出，主色不影响它', () => {
   assert.equal(a['--dsw-alias-brand-primary'].light, '#859900')
 })
 
-test('deriveTokens: 夜空色系整表直出，深色底是深海军蓝', () => {
+test('deriveTokens: 黯月色系整表直出，深色底是深海军蓝', () => {
   const a = deriveTokens('#FF0000', '#00FF00', 'navy')
   for (const [name, modes] of Object.entries(NAVY_TOKENS)) {
     assert.deepEqual(a[name], modes, `${name} 应等于预设值`)
   }
   assert.equal(a['--dsw-alias-bg-base'].dark, '#1B2360')
   assert.equal(a['--dsw-alias-label-primary'].dark, '#E8ECFF')
+})
+
+test('deriveTokens: 素笺色系整表直出，银灰极简', () => {
+  const a = deriveTokens('#FF0000', '#00FF00', 'silver')
+  for (const [name, modes] of Object.entries(SILVER_TOKENS)) {
+    assert.deepEqual(a[name], modes, `${name} 应等于预设值`)
+  }
+  assert.equal(a['--dsw-alias-bg-base'].light, '#F4F4F6')
+  assert.equal(a['--dsw-alias-bg-base'].dark, '#17181C')
 })
 
 test('deriveTokens: 暖砂色系整表直出，主色不影响它', () => {

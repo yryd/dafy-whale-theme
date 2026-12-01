@@ -143,7 +143,7 @@ export const Config = z.object({
     .max(RANGES.globalScale.max)
     .default(DEFAULTS.globalScale).volatile(),
 
-  colorScheme: z.union(['whale', 'sand', 'lemon', 'navy', 'custom']).default(DEFAULTS.colorScheme).volatile(),
+  colorScheme: z.union(['whale', 'sand', 'lemon', 'navy', 'silver', 'custom']).default(DEFAULTS.colorScheme).volatile(),
   customTokens: z
     .dict(z.object({ light: z.string(), dark: z.string() }))
     .default({})

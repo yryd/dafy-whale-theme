@@ -1122,7 +1122,9 @@ function MarineSettingsSection(): React.ReactElement {
             : cfg.colorScheme === 'lemon'
               ? '柠檬是整表预设（亮黄底 + 橄榄字），主色可继续微调色相。'
             : cfg.colorScheme === 'navy'
-              ? '夜间模式：深色模式下是深海军蓝底，浅色模式下是配套的淡紫版（同一色相）。'
+              ? '黯月：深色模式下是深海军蓝底，浅色模式下是配套的淡紫版（同一色相）。'
+            : cfg.colorScheme === 'silver'
+              ? '素笺：银灰极简。海报里的中灰留作边框与次级文字，底色明度拉开来保证可读性。'
             : cfg.colorScheme === 'custom'
               ? '自定义色板：下面每一格都能单独改浅色/深色，改一格立刻生效。'
               : '整套色阶由主色自动派生；错误/成功/警告等状态色保持不变。'}

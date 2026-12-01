@@ -37,15 +37,17 @@ export type AssetName = WatermarkAsset | FishAsset
  * `sand` ：Solarized 基调，整表直出 —— 它是「暖米底 + 冷灰字 + 冷蓝强调」，
  *          一套配色里两个色相方向，色相旋转做不到。
  */
-export type ColorScheme = 'whale' | 'sand' | 'lemon' | 'navy' | 'custom'
+export type ColorScheme = 'whale' | 'sand' | 'lemon' | 'navy' | 'silver' | 'custom'
 
-export const COLOR_SCHEMES: readonly ColorScheme[] = ['whale', 'sand', 'lemon', 'navy', 'custom']
+export const COLOR_SCHEMES: readonly ColorScheme[] =
+  ['whale', 'sand', 'lemon', 'navy', 'silver', 'custom']
 
 export const COLOR_SCHEME_LABELS: Readonly<Record<ColorScheme, string>> = {
   whale: '海洋（冷蓝，主色可调）',
   sand: '沙滩（Solarized 风格）',
   lemon: '柠檬（亮黄，主色可调）',
-  navy: '夜间模式（深海军蓝）',
+  navy: '黯月（深海军蓝）',
+  silver: '素笺（银灰极简）',
   custom: '自定义（逐格调 13 色）',
 }
 
@@ -338,6 +340,7 @@ export function normalizeConfig(raw: unknown): WhaleConfig {
       input.colorScheme === 'sand' ||
       input.colorScheme === 'lemon' ||
       input.colorScheme === 'navy' ||
+      input.colorScheme === 'silver' ||
       input.colorScheme === 'custom'
         ? input.colorScheme
         : 'whale',
@@ -439,7 +442,32 @@ export const LEMON_TOKENS: Readonly<Record<string, TokenModes>> = {
 }
 
 /**
- * 夜空色系：以深海军蓝 #1B2360 为底的深色方案，浅色模式配一套同色相的淡紫。
+ * 素笺色系：银灰极简（黑白灰），取「素色信笺」之意。
+ *
+ * 参照 Kimi「Silence」海报的调性。海报底色是 #8A8C9A（中灰偏紫），但中灰当页面底
+ * 在正文尺寸下不成立：白字 3.33、黑字 6.30 —— 大标题能看，13px 正文会累。
+ * 所以保留「银灰 + 白 + 黑」的关系，把明度拉开：
+ *   浅色 = 近白银底 + 近黑墨色；深色 = 近黑炭底 + 亮银墨色。
+ * 海报那个中灰 #8A8C9A 的位置由边框/次级色占住。
+ */
+export const SILVER_TOKENS: Readonly<Record<string, TokenModes>> = {
+  '--dsw-alias-brand-primary': { light: '#4A4B55', dark: '#C8CAD6' },
+  '--dsw-alias-bg-base': { light: '#F4F4F6', dark: '#17181C' },
+  '--dsw-alias-bg-layer-1': { light: '#FCFCFD', dark: '#1F2026' },
+  '--dsw-alias-bg-layer-2': { light: '#EBEBEF', dark: '#25262D' },
+  '--dsw-alias-bg-overlay': { light: '#FFFFFF', dark: '#2A2B33' },
+  '--dsw-alias-border-l1': { light: '#DCDCE3', dark: '#33343C' },
+  '--dsw-alias-border-l2': { light: '#C2C2CD', dark: '#45464F' },
+  '--dsw-alias-label-primary': { light: '#1A1B20', dark: '#F1F1F5' },
+  '--dsw-alias-label-secondary': { light: '#5C5E6B', dark: '#A8AAB6' },
+  '--dsw-specific-sidebar-fill': { light: '#EDEDF1', dark: '#121317' },
+  '--dsw-alias-state-error-primary': { light: '#D6456D', dark: '#FF7A93' },
+  '--dsw-alias-state-success-primary': { light: '#1F9D72', dark: '#4BC49B' },
+  '--dsw-alias-state-warn-primary': { light: '#B97A1E', dark: '#E8B45A' },
+}
+
+/**
+ * 黯月色系：以深海军蓝 #1B2360 为底的深色方案（月沉入夜，故称黯月），浅色模式配一套同色相的淡紫。
  *
  * 底色取自 Kimi「Symphony」海报，hue 233°（蓝偏靛）—— 比默认深色模式
  * (#0A1428, hue 217°) 更紫、更亮一档，所以正文对比度反而更宽松：
@@ -578,9 +606,15 @@ export function deriveTokens(
   customTokens: Record<string, TokenModes> = {},
 ): TokenOverrides {
   // 预设色系：整表直出（暖底 + 冷字的本意就在表里，不能被色相旋转抹平）
-  if (scheme === 'sand' || scheme === 'lemon' || scheme === 'navy') {
+  if (scheme === 'sand' || scheme === 'lemon' || scheme === 'navy' || scheme === 'silver') {
     const table =
-      scheme === 'sand' ? SAND_TOKENS : scheme === 'lemon' ? LEMON_TOKENS : NAVY_TOKENS
+      scheme === 'sand'
+        ? SAND_TOKENS
+        : scheme === 'lemon'
+          ? LEMON_TOKENS
+          : scheme === 'navy'
+            ? NAVY_TOKENS
+            : SILVER_TOKENS
     const preset: TokenOverrides = {}
     for (const [name, modes] of Object.entries(table)) preset[name] = { ...modes }
     return preset
