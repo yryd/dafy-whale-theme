@@ -316,12 +316,14 @@ const LOGO_MARK = `url("data:image/svg+xml,${encodeURIComponent(
 
 const CSS = `
 .dafy-school { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 0; }
+/* 海面光晕：三层深浅都从品牌色派生，换主色时整体跟着走。
+   以前这里是硬编码的蓝/青/绿，主色换成暖色后仍浮着一层冷色光晕，很割裂。 */
 .dafy-wash {
   position: absolute; inset: 0;
   background:
-    radial-gradient(1100px 620px at 88% -8%, color-mix(in srgb, #3B62F6 30%, transparent), transparent 62%),
-    radial-gradient(900px 560px at -6% 108%, color-mix(in srgb, #57C7E8 26%, transparent), transparent 58%),
-    radial-gradient(520px 340px at 50% 46%, color-mix(in srgb, #2FD0B5 14%, transparent), transparent 70%);
+    radial-gradient(1100px 620px at 88% -8%, color-mix(in srgb, var(--dsw-alias-brand-primary) 30%, transparent), transparent 62%),
+    radial-gradient(900px 560px at -6% 108%, color-mix(in srgb, color-mix(in srgb, var(--dsw-alias-brand-primary) 70%, white) 26%, transparent), transparent 58%),
+    radial-gradient(520px 340px at 50% 46%, color-mix(in srgb, color-mix(in srgb, var(--dsw-alias-brand-primary) 40%, black) 16%, transparent), transparent 70%);
   mix-blend-mode: soft-light;
   opacity: var(--dafy-wash-strength, 1);
 }
@@ -443,7 +445,7 @@ html[data-dafy-glass='on'] [data-step-process-body] {
 .dafy-chip:hover { background: color-mix(in srgb, var(--dsw-alias-brand-primary) 14%, transparent); }
 .dafy-chip-icon { width: 18px; height: 18px; object-fit: contain; flex: none; }
 .dafy-chip-text { font-size: 12px; color: var(--dsw-alias-label-secondary); white-space: nowrap; }
-::selection { background: color-mix(in srgb, #3B62F6 30%, transparent); }
+::selection { background: color-mix(in srgb, var(--dsw-alias-brand-primary) 30%, transparent); }
 *::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--dsw-alias-brand-primary) 40%, transparent); border-radius: 8px; }
 *::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--dsw-alias-brand-primary) 60%, transparent); }
 

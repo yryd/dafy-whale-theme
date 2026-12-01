@@ -413,8 +413,11 @@ export function deriveTokens(primaryLight: string, primaryDark: string): TokenOv
   const light = isHexColor(primaryLight) ? primaryLight : DEFAULTS.primaryLight
   const dark = isHexColor(primaryDark) ? primaryDark : DEFAULTS.primaryDark
 
-  const baseLightHue = hexToHsl(DEFAULTS.primaryLight).h
-  const baseDarkHue = hexToHsl(DEFAULTS.primaryDark).h
+  // 色相基准必须取自**基准 token 表**里的主色，而不是 DEFAULTS：
+  // DEFAULTS 只是"缺省值"，将来改缺省主色不该把整条色阶的旋转基准也挪走。
+  const brandBase = BASE_TOKENS['--dsw-alias-brand-primary'] ?? { light: '#3B62F6', dark: '#6C8CFF' }
+  const baseLightHue = hexToHsl(brandBase.light).h
+  const baseDarkHue = hexToHsl(brandBase.dark).h
   const deltaLight = hexToHsl(light).h - baseLightHue
   const deltaDark = hexToHsl(dark).h - baseDarkHue
 
