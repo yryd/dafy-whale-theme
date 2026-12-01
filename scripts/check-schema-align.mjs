@@ -34,7 +34,7 @@ function check(label, ok, detail = '') {
  *
  * DSH 0.1.7 起，凡是标了 `.volatile()` 的字段，schema 解析出来的是**惰性访问器**
  * `{ get: () => value }` 而不是值本身（官方宿主端因此要写 `config.x.get()`）。
- * 我们的 32 个字段全部标了 volatile，所以比较前必须解包。
+ * 我们的字段全部标了 volatile，所以比较前必须解包。
  */
 function unwrap(value) {
   return value !== null && typeof value === 'object' && typeof value.get === 'function'

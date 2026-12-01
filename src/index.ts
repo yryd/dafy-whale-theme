@@ -54,14 +54,7 @@ export const Config = z.object({
     .default(DEFAULTS.brandIconSize).volatile(),
   brandTextVisible: z.boolean().default(DEFAULTS.brandTextVisible).volatile(),
   brandText: z.string().default(DEFAULTS.brandText).volatile(),
-  brandTextSize: z
-    .number()
-    .step(RANGES.brandTextSize.step)
-    .min(RANGES.brandTextSize.min)
-    .max(RANGES.brandTextSize.max)
-    .default(DEFAULTS.brandTextSize).volatile(),
   brandBadgeVisible: z.boolean().default(DEFAULTS.brandBadgeVisible).volatile(),
-  brandBadgeText: z.string().default(DEFAULTS.brandBadgeText).volatile(),
 
   // 第 2 组：配色
   primaryLight: z.string().default(DEFAULTS.primaryLight).volatile(),

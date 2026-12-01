@@ -228,18 +228,25 @@ const CSS = `
   height: calc(var(--dafy-logo-size, 23px) * ${(17.04 / 23.16).toFixed(5)});
   -webkit-mask: ${LOGO_MARK}; mask: ${LOGO_MARK};
 }
+/* 品牌区两行锁定（文字在上、版本胶囊在下），尺寸照抄官方本地构建 fallback：
+   标题 12px/13px + 1px 间隙 + 胶囊 10px = 24px，正好卡在外壳固定的
+   .brandIdentity / .brandName height:24px 内（.brand 还有 overflow:hidden）。 */
+.dafy-brand-lockup {
+  display: inline-flex; flex-direction: column; align-items: flex-start;
+  justify-content: center; gap: 1px; height: 24px; min-width: 0;
+}
 .dafy-brand-name {
-  font-size: var(--dafy-logo-text-size, 16px); font-weight: 600;
+  font-size: 12px; line-height: 13px; font-weight: 600;
   letter-spacing: .01em; color: currentColor; white-space: nowrap;
 }
 .dafy-brand-badge {
   display: inline-flex; align-items: center; flex: none;
-  height: calc(10px * var(--dafy-scale, 1)); padding: 0 3px; border-radius: 2px;
+  height: 10px; padding: 0 3px; border-radius: 2px;
   background: var(--dsw-alias-label-primary);
   color: var(--dsw-alias-label-primary-inverted);
   font-family: var(--ds-font-family-code, ui-monospace, monospace);
-  font-size: calc(6px * var(--dafy-scale, 1)); font-weight: 500;
-  line-height: calc(10px * var(--dafy-scale, 1)); white-space: nowrap;
+  font-size: 6px; font-weight: 500;
+  line-height: 10px; white-space: nowrap;
 }
 
 /* ---- 设置面板 ---- */
@@ -301,14 +308,31 @@ function DafyBrandMark(): React.ReactElement | null {
   return <span className="dafy-brand-mark" aria-hidden="true" />
 }
 
-/** 品牌文字 + 可选徽章。 */
+/**
+ * 当前 DSH 版本号，形如 `0.2.3-alpha.3-e277c1f`（和官方 fallback 的版本胶囊一致）。
+ * 读不到 release 时返回空串。
+ */
+function dshVersionText(): string {
+  const boot = (globalThis as {
+    __DSH_BOOT__?: { release?: { version?: unknown; commit?: unknown } }
+  }).__DSH_BOOT__
+  const release = boot?.release
+  if (release === undefined || typeof release.version !== 'string' || release.version === '') return ''
+  const commit = typeof release.commit === 'string' ? release.commit.slice(0, 7) : ''
+  return commit === '' ? release.version : `${release.version}-${commit}`
+}
+
+/** 品牌文字 + 徽章，两行锁定：文字在上，胶囊在下。 */
 function DafyBrandName(): React.ReactElement | null {
   const cfg = useConfig()
   if (!cfg.brandTextVisible && !cfg.brandBadgeVisible) return null
+  const badge = dshVersionText()
   return (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+    <span className="dafy-brand-lockup">
       {cfg.brandTextVisible ? <span className="dafy-brand-name">{cfg.brandText}</span> : null}
-      {cfg.brandBadgeVisible ? <span className="dafy-brand-badge">{cfg.brandBadgeText}</span> : null}
+      {cfg.brandBadgeVisible && badge !== ''
+        ? <span className="dafy-brand-badge">{badge}</span>
+        : null}
     </span>
   )
 }
@@ -640,15 +664,10 @@ function MarineSettingsSection(): React.ReactElement {
         <Row label="品牌文字">
           <TextInput value={cfg.brandText} onChange={(v) => set('brandText', v)} />
         </Row>
-        <Row label="文字字号">
-          <Slider field="brandTextSize" value={cfg.brandTextSize} suffix="px" onChange={(v) => set('brandTextSize', v)} />
-        </Row>
         <Row label="显示徽章">
           <Toggle value={cfg.brandBadgeVisible} onChange={(v) => set('brandBadgeVisible', v)} />
         </Row>
-        <Row label="徽章文字">
-          <TextInput value={cfg.brandBadgeText} onChange={(v) => set('brandBadgeText', v)} />
-        </Row>
+        <p className="dafy-hint">徽章固定显示当前 DSH 版本号（如 0.2.3-alpha.3-e277c1f）。</p>
       </Group>
 
       <Group title="配色">
@@ -863,11 +882,19 @@ export function apply(ctx: ClientContext): void {
     ),
   )
   // 品牌区两个 single 插槽成对注册（写法照官方 brand-official 插件）。
-  // 后注册者 priority 更低 = 胜出，故这两条会顶替官方 FishLogo 与版本文案。
+  //
+  // ⚠️ 这两个是 single 插槽，同一 cell 撞上**同一 priority 会直接抛错**，不是覆盖：
+  //   single slot "sidebar.brand.mark" already has a registration at priority 0
+  //   (registered by kT) — register at a different priority to shadow it (lowest renders)
+  // 官方 @deepseek-ai/dsh-client-ui-brand-official 用默认 priority 0 注册自己那对，
+  // 所以这里必须显式用**数值更小**的 priority —— 渲染的是 cell 里最小的那个 ——
+  // 否则谁先加载谁赢，另一方的 apply 里这条 effect 直接失败（品牌区不生效）。
+  //
+  const BRAND_PRIORITY = -1
   slots.inject('sidebar.brand.mark', () =>
     slots.inject('sidebar.brand.name', function* () {
-      yield slots.register({ name: 'sidebar.brand.mark' }, DafyBrandMark)
-      yield slots.register({ name: 'sidebar.brand.name' }, DafyBrandName)
+      yield slots.register({ name: 'sidebar.brand.mark', priority: BRAND_PRIORITY }, DafyBrandMark)
+      yield slots.register({ name: 'sidebar.brand.name', priority: BRAND_PRIORITY }, DafyBrandName)
     }),
   )
 

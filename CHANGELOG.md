@@ -1,5 +1,35 @@
 # Changelog
 
+## 2.2.2 — 2026-12-01
+
+**品牌区改成两行锁定（文字在上、版本胶囊在下），尺寸照抄官方本地构建 fallback。**
+同时**删掉两个不再成立的设置项**：`品牌文字大小` 与 `徽章文字`。
+
+- 布局：垂直排列、左对齐、`gap: 1px`；标题 **12px / 13px 行高**，胶囊 **10px 高 /
+  6px 等宽字 / `0 3px` 内衬**，合计 **24px** —— 正好等于外壳 `.brandIdentity` /
+  `.brandName` 的固定高度（`.brand` 还有 `overflow:hidden`，多 1px 都会被裁）。
+- 徽章内容**固定为当前 DSH 版本号**（读 `window.__DSH_BOOT__.release`，形如
+  `0.2.3-alpha.3-e277c1f`），不再可编辑。
+- 删除 `brandTextSize` / `brandBadgeText` 两个 schema 字段（32 → 30）。两行锁定下
+  品牌区总高被外壳锁死 24px，标题再大就塞不进去，因此不再保留一个调了没反应的滑杆；
+  旧配置里的这两个键会被 schema 忽略。
+- `globalScale` 仍作用于品牌图标、鱼群、气泡、水印；品牌文字与胶囊不跟随
+  （同上 24px 硬约束），面板与测试同步说明。
+
+## 2.2.1 — 2026-12-01
+
+**修复品牌区抢注冲突**：`sidebar.brand.mark` / `sidebar.brand.name` 是 single 插槽，
+官方 `@deepseek-ai/dsh-client-ui-brand-official` 已用默认 priority `0` 注册，插件再用
+`0` 注册会直接抛错（而不是覆盖）：
+
+```
+single slot "sidebar.brand.mark" already has a registration at priority 0
+(registered by kT) — register at a different priority to shadow it (lowest renders)
+```
+
+表现为页面顶部「本页面的插件未能完成同步」，品牌区换字失败，其余效果正常。
+现在两条注册固定用 `priority: -1`（cell 里数值最小的那个渲染），不再依赖加载顺序。
+
 ## 2.2.0 — 2026-11-30
 
 **适配 DSH 0.2.3-alpha.3**（此前被版本上界挡在安装之外）。

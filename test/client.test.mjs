@@ -175,7 +175,7 @@ test('注册了全部 6 个插槽', async () => {
   ])
 })
 
-test('品牌区两个 single 插槽成对注册且不带 id', async () => {
+test('品牌区两个 single 插槽成对注册、不带 id、且用更低 priority 顶替官方', async () => {
   const { registrations } = await applyWithStubs()
   const mark = registrations.find((entry) => entry.options.name === 'sidebar.brand.mark')
   const name = registrations.find((entry) => entry.options.name === 'sidebar.brand.name')
@@ -183,6 +183,9 @@ test('品牌区两个 single 插槽成对注册且不带 id', async () => {
   assert.ok(name, 'brand.name 应被注册')
   assert.equal(mark.options.id, undefined)
   assert.equal(name.options.id, undefined)
+  // single 插槽同 priority 会抛错（官方 brand-official 占着 0），必须显式更小才能顶替。
+  assert.equal(mark.options.priority, -1)
+  assert.equal(name.options.priority, -1)
 })
 
 test('设置面板注册到 settings.section 且有 id 与 label', async () => {
@@ -255,7 +258,8 @@ test('CSS 必须消费 toCssVars 产出的每一个 --dafy-* 变量', async () =
   const { toCssVars } = await import(join(root, 'lib', 'config.js'))
   const source = await readFile(join(root, 'lib', 'client.cjs'), 'utf8')
   const vars = Object.keys(toCssVars({}))
-  assert.ok(vars.length >= 5, `应至少有 5 个 CSS 变量，实际 ${vars.length}`)
+  // 2.2.2 起品牌文字与胶囊改成固定 24px 锁定，不再吃 CSS 变量，只剩这 4 个。
+  assert.ok(vars.length >= 4, `应至少有 4 个 CSS 变量，实际 ${vars.length}`)
   for (const name of vars) {
     assert.ok(
       source.includes(`var(${name}`),

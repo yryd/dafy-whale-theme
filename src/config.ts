@@ -40,12 +40,8 @@ export interface WhaleConfig {
   brandTextVisible: boolean
   /** 品牌文字内容。 */
   brandText: string
-  /** 品牌文字字号 px。 */
-  brandTextSize: number
-  /** 显示徽章（仿官方 buildVersion 样式）。默认关。 */
+  /** 显示徽章（仿官方本地构建的版本胶囊）。默认关。 */
   brandBadgeVisible: boolean
-  /** 徽章文字。 */
-  brandBadgeText: string
 
   // ---- 第 2 组：配色 ----
   /** 亮色模式主色：改它 → 派生整套色阶。 */
@@ -129,9 +125,7 @@ export const DEFAULTS: WhaleConfig = {
   brandIconSize: 23,
   brandTextVisible: true,
   brandText: '蓝色大肥鱼',
-  brandTextSize: 16,
   brandBadgeVisible: false,
-  brandBadgeText: 'harness',
 
   // 配色
   primaryLight: '#3B62F6',
@@ -172,7 +166,6 @@ export const DEFAULTS: WhaleConfig = {
 /** 数值字段的可调范围（UI 滑杆与 normalize 共用，保证两端一致）。 */
 export const RANGES = {
   brandIconSize: { min: 16, max: 40, step: 1 },
-  brandTextSize: { min: 12, max: 24, step: 1 },
   washStrength: { min: 0, max: 100, step: 1 },
   watermarkOpacity: { min: 0, max: 0.3, step: 0.01 },
   fishCount: { min: 0, max: 12, step: 1 },
@@ -260,9 +253,7 @@ export function normalizeConfig(raw: unknown): WhaleConfig {
     brandIconSize: numeric('brandIconSize'),
     brandTextVisible: asBool(input.brandTextVisible, DEFAULTS.brandTextVisible),
     brandText: asString(input.brandText, DEFAULTS.brandText),
-    brandTextSize: numeric('brandTextSize'),
     brandBadgeVisible: asBool(input.brandBadgeVisible, DEFAULTS.brandBadgeVisible),
-    brandBadgeText: asString(input.brandBadgeText, DEFAULTS.brandBadgeText),
 
     primaryLight: asColor(input.primaryLight, DEFAULTS.primaryLight),
     primaryDark: asColor(input.primaryDark, DEFAULTS.primaryDark),
@@ -521,14 +512,18 @@ function round2(value: number): number {
 /**
  * 生成要写到 `<html>` 上的 CSS 变量（客户端与 boot 脚本共用）。
  *
- * ⚠️ `globalScale` 必须同时作用于品牌标记与品牌文字：
- * 它是「整体缩放」总控，只改 `--dafy-scale`（仅水印在用）会让另外三项纹丝不动。
+ * ⚠️ `globalScale` 必须作用于品牌标记：它是「整体缩放」总控，只改
+ * `--dafy-scale`（仅水印在用）会让品牌图标纹丝不动。
+ *
+ * 品牌文字与版本胶囊不在此列 —— 它们照抄官方本地构建 fallback 的固定尺寸
+ * （12px/13px 标题 + 1px 间隙 + 10px 胶囊 = 24px），宽度受外壳
+ * `.brandIdentity` / `.brandName` 的 `height:24px` 与 `.brand` 的
+ * `overflow:hidden` 约束，**不能**再缩放。
  */
 export function toCssVars(cfg: WhaleConfig): Record<string, string> {
   return {
     '--dafy-scale': String(cfg.globalScale),
     '--dafy-logo-size': `${round2(cfg.brandIconSize * cfg.globalScale)}px`,
-    '--dafy-logo-text-size': `${round2(cfg.brandTextSize * cfg.globalScale)}px`,
     '--dafy-watermark-opacity': String(cfg.watermarkOpacity),
     '--dafy-wash-strength': String(cfg.washStrength / 100),
   }
